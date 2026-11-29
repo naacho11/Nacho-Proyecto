@@ -1,1 +1,42 @@
+---
+# Playbook principal - DataSafe Recovery (DSR)
+# Uso (desde la raíz del repositorio): ansible-playbook playbooks/site.yml --ask-vault-pass
+# Los roles se irán completando durante el proyecto.
 
+- name: Configuración común de todos los servidores
+  hosts: servidores
+  become: true
+  vars_files:
+    - ../variables/general.yml
+    - ../variables/vault.yml
+  roles:
+    - seguridad
+    - firewall
+    - monitorizacion
+
+- name: Servidor web (DMZ - VLAN 20)
+  hosts: web
+  become: true
+  vars_files:
+    - ../variables/general.yml
+    - ../variables/vault.yml
+  roles:
+    - servicios_web
+
+- name: Servidor de base de datos (Datos - VLAN 40)
+  hosts: datos
+  become: true
+  vars_files:
+    - ../variables/general.yml
+    - ../variables/vault.yml
+  roles:
+    - base_datos
+
+- name: Copias de seguridad
+  hosts: servidores
+  become: true
+  vars_files:
+    - ../variables/general.yml
+    - ../variables/vault.yml
+  roles:
+    - backup

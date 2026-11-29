@@ -1,1 +1,12 @@
+---
+# Variables sensibles - DataSafe Recovery (DSR)
+#
+# IMPORTANTE: este archivo debe cifrarse antes de guardar contraseñas reales:
+#   ansible-vault encrypt variables/vault.yml
+#
+# Los valores siguientes son marcadores y deben cambiarse en el laboratorio.
 
+vault_mysql_root_password: "CAMBIAR"
+vault_mysql_app_password: "CAMBIAR"
+vault_grafana_admin_password: "CAMBIAR"
+vault_borg_passphrase: "CAMBIAR"

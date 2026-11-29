@@ -1,0 +1,35 @@
+---
+# Variables comunes - DataSafe Recovery (DSR)
+
+proyecto: "DataSafe Recovery"
+dominio: "dsr.local"
+
+# Redes (VLAN 802.1Q sobre el trunk de pfSense)
+vlans:
+  gestion:   { id: 10, red: "10.10.10.0/24", gateway: "10.10.10.1" }
+  dmz:       { id: 20, red: "10.10.20.0/24", gateway: "10.10.20.1" }
+  servicios: { id: 30, red: "10.10.30.0/24", gateway: "10.10.30.1" }
+  datos:     { id: 40, red: "10.10.40.0/24", gateway: "10.10.40.1" }
+
+# Servidores
+ip_mgmt: "10.10.10.10"
+ip_web: "10.10.20.10"
+ip_db: "10.10.40.10"
+
+# Servicio web
+apache_server_name: "www.dsr.local"
+apache_document_root: "/var/www/dsr"
+
+# Base de datos
+mysql_database: "dsr"
+mysql_user: "dsr_app"
+mysql_port: 3306
+
+# Monitorización
+prometheus_port: 9090
+grafana_port: 3000
+node_exporter_port: 9100
+
+# Copias de seguridad
+borg_repo_host: "{{ ip_mgmt }}"
+borg_repo_path: "/srv/backups/borg"

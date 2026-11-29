@@ -1,0 +1,20 @@
+# VirtualHost del portal DataSafe Recovery
+# Generado por Ansible a partir de plantillas/apache_dsr.conf.j2
+
+<VirtualHost *:80>
+    ServerName {{ apache_server_name }}
+    DocumentRoot {{ apache_document_root }}
+
+    <Directory {{ apache_document_root }}>
+        Options -Indexes +FollowSymLinks
+        AllowOverride None
+        Require all granted
+    </Directory>
+
+    # Cabeceras básicas de seguridad
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+
+    ErrorLog ${APACHE_LOG_DIR}/dsr_error.log
+    CustomLog ${APACHE_LOG_DIR}/dsr_access.log combined
+</VirtualHost>
