@@ -94,6 +94,8 @@ Nacho-Proyecto/
 │
 ├── documentacion/
 │   ├── arquitectura.md           # Diseño de red, máquinas y reglas
+│   ├── diario.md                 # Registro de cada jornada de trabajo
+│   ├── capturas/                 # Capturas para la memoria
 │   └── planificacion.md          # Planificación de las 27 horas
 │
 ├── Proyecto/                     # Documentos del proyecto intermodular
