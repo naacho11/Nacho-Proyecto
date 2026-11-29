@@ -57,7 +57,7 @@ para servicios internos futuros.
 | Sistema operativo | Debian 13 |
 | Firewall y VLAN | pfSense Community Edition, VLAN 802.1Q |
 | Servidor web | Apache HTTP Server 2.4 |
-| Base de datos | MySQL Community Server 8.x |
+| Base de datos | MySQL Community Server 8.4 LTS (repositorio APT oficial de MySQL) |
 | Contenedores | Docker Engine y Docker Compose |
 | Automatización | Ansible y scripts Bash |
 | Monitorización | Prometheus y Grafana |
