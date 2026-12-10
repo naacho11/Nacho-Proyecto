@@ -242,3 +242,4 @@ gráfico Xfce (pantalla de inicio de sesión LightDM).
 - [ ] `dia04_mgmt_programas.png` — selección de programas (Xfce + SSH).
 - [ ] `dia04_mgmt_dns.png` — diagnóstico del DNS en el intérprete.
 - [ ] `dia04_mgmt_login.png` — pantalla de inicio de sesión de DSR-MGMT.
+- [x] `dia04_mgmt_escritorio.png` — escritorio Xfce de DSR-MGMT con el usuario nacho.
