@@ -90,3 +90,42 @@ ansible-inventory --graph
 - [ ] `dia02_repositorio.png` — página principal del repositorio.
 - [ ] `dia02_commits.png` — historial de commits.
 - [ ] `dia02_readme.png` — README con la tabla de máquinas.
+
+---
+
+## Día 3 — Creación de las máquinas virtuales en VirtualBox
+
+**Fecha:** 10/12/2026 · **Lugar:** clase (equipo ORI3-FP-54221)
+
+**Objetivo:** crear en VirtualBox las cuatro máquinas del laboratorio y su
+red interna.
+
+**Equipo de clase:** Windows 11, 16 GB de RAM, disco C: con unos 85 GB
+libres, VirtualBox 7.2. Con 16 GB de RAM se pueden encender las cuatro
+máquinas a la vez (unos 7 GB en total).
+
+**Máquinas creadas** (en `C:\Users\ignherllo\VirtualBox VMs\VMs FP\`):
+
+| VM | Tipo en VirtualBox | RAM | CPU | Disco (VDI dinámico) | Red |
+|---|---|---|---|---|---|
+| DSR-FW | BSD / FreeBSD (64-bit) | 1024 MB | 1 | 10 GB | Adaptador 1: NAT · Adaptador 2: red interna `dsr-trunk` |
+| DSR-MGMT | Linux / Debian 12 (64-bit) | 2048 MB | 2 | 25 GB | Adaptador 1: red interna `dsr-trunk` |
+| DSR-WEB | Linux / Debian 12 (64-bit) | 2048 MB | 2 | 20 GB | Adaptador 1: red interna `dsr-trunk` |
+| DSR-DB | Linux / Debian 12 (64-bit) | 2048 MB | 1 | 20 GB | Adaptador 1: red interna `dsr-trunk` |
+
+- Todos los adaptadores son Intel PRO/1000 MT Desktop.
+- Los adaptadores de la red interna `dsr-trunk` tienen el modo promiscuo en
+  "Permetre-ho tot" para que pasen las tramas etiquetadas 802.1Q.
+- EFI desactivado en todas las máquinas.
+
+**Incidencia:** VirtualBox 7.2 no tiene todavía un perfil "Debian 13".
+**Solución:** se usa el perfil "Debian 12 Bookworm (64-bit)", que solo
+define el hardware virtual recomendado y es válido para instalar Debian 13.
+
+**Pendiente:** montar las ISO de pfSense y Debian 13 en el lector óptico de
+cada máquina antes de instalar (se descargaron en el equipo de casa).
+
+**Capturas:**
+- [ ] `dia03_vms_creadas.png` — lista de máquinas en VirtualBox.
+- [ ] `dia03_fw_red.png` — red de DSR-FW (NAT + `dsr-trunk`).
+- [ ] `dia03_resumen_vm.png` — detalle de una máquina Debian.

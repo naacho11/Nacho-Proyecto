@@ -4,7 +4,7 @@
 |---|---|---|---|
 | 1 | Diseño definitivo: máquinas, VLAN, IP y tecnologías | — | ✅ |
 | 2 | Repositorio Git actualizado con el diseño | — | ✅ |
-| 3 | VirtualBox: carpetas, red interna `dsr-trunk` y VM DSR-FW | — | ⬜ |
+| 3 | VirtualBox: creación de las 4 VM y red interna `dsr-trunk` | — | ✅ |
 | 4 | Instalación de pfSense CE | FW | ⬜ |
 | 5 | WAN, trunk y acceso al panel web de pfSense | FW | ⬜ |
 | 6 | VLAN 10 Gestión y DHCP | FW | ⬜ |
