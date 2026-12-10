@@ -133,3 +133,53 @@ define el hardware virtual recomendado y es válido para instalar Debian 13.
 - [ ] `dia03_vms_creadas.png` — lista de máquinas en VirtualBox.
 - [ ] `dia03_fw_red.png` — red de DSR-FW (NAT + `dsr-trunk`).
 - [ ] `dia03_resumen_vm.png` — detalle de una máquina Debian.
+
+---
+
+## Día 4 — Instalación de pfSense CE
+
+**Fecha:** 10/12/2026 · **Lugar:** clase (ORI3)
+
+**Objetivo:** instalar pfSense en DSR-FW y comprobar que arranca con la
+WAN y la LAN funcionando.
+
+**Pasos realizados (Netgate Installer v1.2):**
+
+1. Arranque de DSR-FW desde la ISO del Netgate Installer y aceptación del
+   aviso de copyright.
+2. Opción *Install pfSense*.
+3. **WAN:** `em0` (MAC 08:00:27:64:fc:fd, adaptador 1 NAT), modo DHCP.
+4. **LAN:** `em1` (MAC 08:00:27:07:bb:41, adaptador 2 `dsr-trunk`), IP
+   estática 192.168.1.1/24 con DHCP 192.168.1.100–199. Se mantiene esta LAN
+   sin etiquetar de forma provisional para acceder al panel web e instalar
+   los servidores; las VLAN se crearán en los días 6 a 8.
+5. Validación de suscripción: no hay pfSense Plus, se elige **Install CE**.
+6. Sistema de archivos **ZFS**, esquema **GPT**, vdev *Stripe* sobre el disco
+   `ada0` de 10 GB.
+7. Versión instalada: **pfSense CE 2.9.2** (actual). El instalador descargó
+   179 paquetes (unos 300 MB) desde Internet.
+8. Al terminar se eligió *Halt*, se expulsó la ISO desde *Dispositius →
+   Unitats òptiques* y se reinició la máquina para arrancar desde el disco.
+
+**Resultado:** pfSense 2.9.2-RELEASE arranca correctamente:
+
+```text
+WAN (wan) -> em0 -> v4/DHCP4: 10.0.2.15/24
+LAN (lan) -> em1 -> v4: 192.168.1.1/24
+```
+
+**Incidencias:**
+
+- El ping a 8.8.8.8 desde la consola (opción 7) da 100 % de pérdida, aunque
+  hay salida a Internet (la instalación descargó los paquetes por HTTPS).
+  Motivo: el NAT de VirtualBox en Windows no reenvía ICMP sin permisos de
+  administrador y/o la red del centro lo filtra. No afecta al proyecto; la
+  conectividad se comprobará por HTTP/DNS.
+- Al escribir texto en la consola de la máquina virtual con el teclado
+  español, algunos caracteres no llegan bien. Hay que revisar la
+  distribución de teclado de la consola.
+
+**Capturas:**
+- [ ] `dia04_wan_lan.png` — selección de interfaces en el instalador.
+- [ ] `dia04_instalacion.png` — descarga e instalación de paquetes.
+- [ ] `dia04_consola.png` — consola de pfSense con WAN y LAN.
