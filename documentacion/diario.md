@@ -243,3 +243,59 @@ gráfico Xfce (pantalla de inicio de sesión LightDM).
 - [ ] `dia04_mgmt_dns.png` — diagnóstico del DNS en el intérprete.
 - [ ] `dia04_mgmt_login.png` — pantalla de inicio de sesión de DSR-MGMT.
 - [x] `dia04_mgmt_escritorio.png` — escritorio Xfce de DSR-MGMT con el usuario nacho.
+
+---
+
+## Día 5 — Panel web de pfSense, asistente inicial y DNS
+
+**Fecha:** 10/12/2026 · **Lugar:** clase (ORI3)
+
+**Objetivo:** acceder al panel web de pfSense desde DSR-MGMT, completar el
+asistente inicial y dejar resuelto el problema de DNS.
+
+**Acceso al panel:** desde Firefox en DSR-MGMT a `https://192.168.1.1`.
+El navegador avisa de que el certificado es autofirmado
+(`MOZILLA_PKIX_ERROR_SELF_SIGNED_CERT`), lo cual es normal en pfSense; se
+acepta al tratarse del propio firewall en la red interna.
+
+**Asistente inicial (Setup Wizard):**
+
+| Paso | Valor |
+|---|---|
+| Hostname | `dsr-fw` |
+| Dominio | `dsr.lan` |
+| DNS | Sin servidores manuales; *Override DNS* activado (usa el DNS de la WAN) |
+| Servidor de hora | `2.pfsense.pool.ntp.org` |
+| Zona horaria | `Europe/Madrid` |
+| WAN | DHCP (NAT de VirtualBox); *Block RFC1918* y *Block bogon* activados |
+| LAN | 192.168.1.1/24 (provisional hasta crear las VLAN) |
+| Usuario `admin` | Contraseña por defecto cambiada por el alumno |
+
+**Cambio de dominio:** se sustituye `dsr.local` por **`dsr.lan`**. pfSense
+desaconseja `.local` porque está reservado para mDNS (Avahi), que Debian con
+escritorio instala por defecto, y provocaría conflictos de resolución.
+Actualizado en `variables/general.yml`. DSR-MGMT se instaló con el dominio
+`dsr.local`; se corregirá al configurar su red definitiva.
+
+**Solución definitiva del DNS** (*Services → DNS Resolver*):
+
+- **Enable Forwarding Mode:** activado. Unbound deja de consultar a los
+  servidores raíz (bloqueados por la red del centro) y reenvía las consultas
+  al DNS obtenido por la WAN (10.0.2.3, el DNS del NAT de VirtualBox).
+- **DNSSEC:** desactivado, porque el DNS de reenvío puede no devolver los
+  datos DNSSEC y las consultas fallarían.
+- **Register DHCP leases in the DNS Resolver:** activado, para resolver por
+  nombre los equipos que reciben IP por DHCP.
+
+**Comprobación:** desde Firefox en DSR-MGMT se abre `www.debian.org` por
+nombre correctamente.
+
+**Pendiente:** pfSense avisa de que el servidor DHCP ISC ha llegado al final
+de su vida útil. Se cambiará el motor DHCP a **Kea** (*System → Advanced →
+Networking*) al configurar el DHCP de las VLAN.
+
+**Capturas:**
+- [ ] `dia05_wizard_general.png` — hostname y dominio.
+- [ ] `dia05_dashboard.png` — Dashboard de pfSense con WAN y LAN.
+- [ ] `dia05_dns_forwarding.png` — DNS Resolver con reenvío activado.
+- [ ] `dia05_prueba_dns.png` — www.debian.org cargado en DSR-MGMT.
