@@ -122,8 +122,12 @@ máquinas a la vez (unos 7 GB en total).
 **Solución:** se usa el perfil "Debian 12 Bookworm (64-bit)", que solo
 define el hardware virtual recomendado y es válido para instalar Debian 13.
 
-**Pendiente:** montar las ISO de pfSense y Debian 13 en el lector óptico de
-cada máquina antes de instalar (se descargaron en el equipo de casa).
+**ISO montadas en el lector óptico de cada máquina:**
+
+- DSR-FW: `netgate-installer-v1.2-RELEASE-amd64.iso` (instalador de pfSense).
+  Se descargó comprimido (`.iso.gz`) y se descomprimió con "Extraer todo"
+  del Explorador de Windows, ya que el equipo no tiene 7-Zip ni WinRAR.
+- DSR-MGMT, DSR-WEB y DSR-DB: `debian-13.8.0-amd64-netinst.iso`.
 
 **Capturas:**
 - [ ] `dia03_vms_creadas.png` — lista de máquinas en VirtualBox.
