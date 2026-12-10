@@ -233,3 +233,12 @@ instalador y se copió a `/target/etc/resolv.conf`. Tras el cambio,
 
 **Solución definitiva (pendiente, día 5):** activar en pfSense el modo
 reenvío (*forwarding*) del DNS Resolver para que use el DNS de la WAN.
+
+**Final de la instalación:** GRUB instalado en `/dev/sda`. El instalador
+expulsó la ISO automáticamente. DSR-MGMT arranca Debian 13 con el entorno
+gráfico Xfce (pantalla de inicio de sesión LightDM).
+
+**Capturas:**
+- [ ] `dia04_mgmt_programas.png` — selección de programas (Xfce + SSH).
+- [ ] `dia04_mgmt_dns.png` — diagnóstico del DNS en el intérprete.
+- [ ] `dia04_mgmt_login.png` — pantalla de inicio de sesión de DSR-MGMT.

@@ -11,7 +11,7 @@
 | 7 | VLAN 20 DMZ | FW | ⬜ |
 | 8 | VLAN 30 Servicios y VLAN 40 Datos | FW | ⬜ |
 | 9 | Reglas de firewall entre VLAN | FW | ⬜ |
-| 10 | DSR-MGMT: instalación de Debian 13 | FW + MGMT | ⬜ |
+| 10 | DSR-MGMT: instalación de Debian 13 (con Xfce) | FW + MGMT | ✅ |
 | 11 | DSR-MGMT: VLAN en Debian, usuario `ansible` y SSH con claves | FW + MGMT | ⬜ |
 | 12 | DSR-WEB: instalación de Debian 13 | FW + WEB | ⬜ |
 | 13 | Apache 2.4 y portal web de DSR | FW + WEB | ⬜ |
