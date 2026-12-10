@@ -183,3 +183,53 @@ LAN (lan) -> em1 -> v4: 192.168.1.1/24
 - [ ] `dia04_wan_lan.png` — selección de interfaces en el instalador.
 - [ ] `dia04_instalacion.png` — descarga e instalación de paquetes.
 - [ ] `dia04_consola.png` — consola de pfSense con WAN y LAN.
+
+---
+
+## Día 4 (cont.) — Instalación de Debian 13 en DSR-MGMT
+
+**Fecha:** 10/12/2026 · **Lugar:** clase (ORI3)
+
+**Decisión de diseño:** DSR-MGMT actúa como **estación de administración**
+de la VLAN 10 con un entorno gráfico mínimo (Xfce) y navegador. Desde ella
+se gestiona el panel web de pfSense y, más adelante, Grafana. DSR-WEB y
+DSR-DB se instalan sin entorno gráfico. Se descartó usar una máquina ajena
+al proyecto para acceder al panel de pfSense.
+
+**Preparación:** memoria de vídeo de DSR-MGMT ampliada de 16 a 128 MB.
+
+**Instalación (modo texto):**
+
+- Idioma español, ubicación España, teclado español.
+- Red por DHCP desde la LAN provisional de pfSense: IP 192.168.1.100,
+  puerta de enlace y DNS 192.168.1.1.
+- Nombre de máquina `dsr-mgmt`, dominio `dsr.local`.
+- Usuario `nacho` (Nacho Herrero) y contraseña de root establecidas por el
+  alumno (no se registran en el repositorio).
+- Zona horaria: Península.
+- Particionado guiado con **LVM** en todo el disco (grupo `dsr-mgmt-vg`,
+  volumen raíz ext4 y swap), todo en una partición.
+- Réplica: deb.debian.org. Sin proxy. Sin popularity-contest.
+- Programas: entorno de escritorio **Xfce**, **servidor SSH** y utilidades
+  estándar.
+
+**Incidencia — DNS:** el instalador no podía acceder a la réplica de Debian.
+Diagnóstico desde el intérprete del instalador:
+
+```text
+ip r                      -> default via 192.168.1.1 (correcto)
+cat /etc/resolv.conf      -> nameserver 192.168.1.1
+wget http://deb.debian.org -> se queda en "Resolving deb.debian.org..."
+```
+
+**Causa:** el DNS Resolver de pfSense (Unbound) funciona por defecto en modo
+resolución, consultando directamente a los servidores raíz, y la red del
+centro bloquea esas consultas DNS salientes.
+
+**Solución temporal:** usar como DNS el servidor DNS del NAT de VirtualBox
+(10.0.2.3), alcanzable a través de pfSense. Se editó `/etc/resolv.conf` del
+instalador y se copió a `/target/etc/resolv.conf`. Tras el cambio,
+`wget http://deb.debian.org` devolvió `200 OK` y la instalación continuó.
+
+**Solución definitiva (pendiente, día 5):** activar en pfSense el modo
+reenvío (*forwarding*) del DNS Resolver para que use el DNS de la WAN.
