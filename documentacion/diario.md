@@ -612,3 +612,93 @@ reglas se recargan.
 - [ ] `dia09_reglas_gestion.png` — reglas de GESTION.
 - [ ] `dia09_reglas_dmz.png` — reglas de DMZ.
 - [ ] `dia09_reglas_servicios_datos.png` — reglas de SERVICIOS y DATOS.
+
+---
+
+## Día 11 — DSR-MGMT: VLAN en Debian, usuario `ansible` y SSH con claves
+
+**Fecha:** 16/12/2026 · **Lugar:** clase (ORI3)
+**Objetivo:** dejar DSR-MGMT en la VLAN 10 con su IP definitiva y preparar el
+usuario `ansible` con acceso SSH por clave.
+**Máquinas encendidas:** DSR-FW, DSR-MGMT.
+
+**1. VLAN 10 en Debian.** DSR-MGMT gestiona la red con NetworkManager
+(`/etc/network/interfaces` solo contiene `lo`) y `enp0s3` tenía únicamente la
+IP provisional `192.168.1.100/24` de la LAN. Se añade la VLAN 10 sobre
+`enp0s3` sin tocar la conexión LAN:
+
+```bash
+nmcli con add type vlan con-name vlan10 ifname enp0s3.10 dev enp0s3 id 10 \
+  ip4 10.10.10.10/24 gw4 10.10.10.1
+nmcli con mod vlan10 ipv4.dns 10.10.10.1
+nmcli con up vlan10
+```
+
+| Parámetro | Valor |
+|---|---|
+| Interfaz | `enp0s3.10` (VLAN 10 sobre `enp0s3`) |
+| IP | `10.10.10.10/24` |
+| Puerta de enlace y DNS | `10.10.10.1` (pfSense, interfaz GESTION) |
+
+La conexión queda guardada en NetworkManager, así que persiste tras reiniciar.
+
+**Comprobación:**
+
+```text
+enp0s3        UP   192.168.1.100/24
+enp0s3.10@enp0s3  UP   10.10.10.10/24
+```
+
+- `ping 10.10.10.1` **no responde**, y es lo esperado: las reglas de GESTION
+  (Día 9) solo permiten TCP, no ICMP.
+- `https://10.10.10.1` desde Firefox de DSR-MGMT conecta con el panel de
+  pfSense (solo aparece el aviso de certificado autofirmado), lo que confirma
+  que la VLAN 10 y la regla del puerto 443 funcionan.
+- `http://10.10.10.1` (puerto 80) no conecta, como corresponde a las reglas.
+
+**2. Usuario `ansible`.** El usuario `nacho` no tiene `sudo` en DSR-MGMT (el
+instalador solo definió la contraseña de root), así que el usuario se crea
+desde `root` con `su -`:
+
+```bash
+adduser --disabled-password --gecos "" ansible
+```
+
+Sin contraseña: solo se podrá entrar con clave SSH.
+
+**3. Clave SSH.** Desde `root`, como `ansible`:
+
+```bash
+install -d -m 700 -o ansible -g ansible /home/ansible/.ssh
+su -s /bin/bash ansible -c 'ssh-keygen -t ed25519 -N "" -C ansible-dsr-mgmt \
+  -f /home/ansible/.ssh/id_ed25519'
+install -m 600 -o ansible -g ansible /home/ansible/.ssh/id_ed25519.pub \
+  /home/ansible/.ssh/authorized_keys
+```
+
+Clave `ed25519` sin frase de paso (para que Ansible pueda usarla sin
+intervención). La clave pública se autoriza en la propia DSR-MGMT para probar.
+
+**Comprobación:**
+
+```text
+su -s /bin/bash ansible -c 'ssh -o BatchMode=yes -l ansible localhost hostname'
+dsr-mgmt
+```
+
+Entra sin contraseña (`BatchMode=yes` impide pedirla), por lo que la
+autenticación por clave funciona.
+
+**Estado y pendiente:**
+
+- La IP provisional `192.168.1.100` sigue activa y no se ha retirado: se
+  conserva mientras DSR-MGMT administre pfSense por la LAN. Cuando se
+  confirme que todo funciona por la VLAN 10 se podrá retirar.
+- `ansible` aún no existe en DSR-WEB ni DSR-DB (se creará al instalarlas) y su
+  clave pública hay que copiarla allí. `ansible` tampoco tiene `sudo` todavía:
+  se configurará en los días de Ansible (18-20).
+
+**Capturas:**
+- [ ] `dia11_nmcli_vlan10.png` — creación de la conexión `vlan10` y `ip -br a` con `enp0s3.10`.
+- [ ] `dia11_pfsense_por_vlan.png` — panel de pfSense abierto en `https://10.10.10.1` desde DSR-MGMT.
+- [ ] `dia11_ssh_clave.png` — prueba SSH de `ansible` a localhost con `hostname`.
