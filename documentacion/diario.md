@@ -299,3 +299,86 @@ Networking*) al configurar el DHCP de las VLAN.
 - [ ] `dia05_dashboard.png` — Dashboard de pfSense con WAN y LAN.
 - [ ] `dia05_dns_forwarding.png` — DNS Resolver con reenvío activado.
 - [ ] `dia05_prueba_dns.png` — www.debian.org cargado en DSR-MGMT.
+
+---
+
+## Día 6 — VLAN 10 Gestión y DHCP en pfSense
+
+**Fecha:** 16/12/2026 · **Lugar:** clase (ORI3)
+
+**Objetivo:** crear la VLAN 10 (Gestión) en pfSense sobre el trunk
+`dsr-trunk`, darle su interfaz con IP propia y un servidor DHCP.
+
+**Máquinas encendidas:** DSR-FW y DSR-MGMT (esta última como estación de
+administración, en la LAN provisional 192.168.1.0/24).
+
+**Incidencia previa — DSR-FW inaccesible:** VirtualBox mostraba DSR-FW como
+"No s'hi pot accedir" (`VERR_PATH_NOT_FOUND`). La máquina está registrada en
+`E:\Maquinas proyecto\DSR-FW\DSR-FW.vbox` y la unidad E: no estaba conectada
+al equipo. **Solución:** conectar la unidad E: y pulsar *Actualitza* en el
+gestor de VirtualBox; la máquina volvió a estar disponible con su
+configuración intacta (NAT + `dsr-trunk`, disco de 10 GB).
+
+**1. Crear la VLAN** (*Interfaces → Assignments → VLANs → Add*):
+
+| Campo | Valor |
+|---|---|
+| Parent Interface | `em1` (lan, trunk `dsr-trunk`) |
+| VLAN Tag | `10` |
+| Descripción | `Gestion` |
+
+El desplegable propone por defecto `em0` (WAN); hay que cambiarlo a `em1`,
+porque el trunk está en el adaptador 2.
+
+**2. Asignar la VLAN como interfaz** (*Interface Assignments → Add*): la
+VLAN 10 aparece como `OPT1` (`em1.10`). Se configura así:
+
+| Campo | Valor |
+|---|---|
+| Enable | activado |
+| Descripción | `GESTION` |
+| IPv4 Configuration Type | Static IPv4 |
+| IPv4 Address | `10.10.10.1/24` |
+| IPv4 Upstream gateway | None (es una red interna) |
+
+Tras *Save* y *Apply Changes*, pfSense confirma que los cambios se aplicaron.
+
+**3. DHCP con Kea** (pendiente del Día 5): en *System → Advanced →
+Networking* se cambia el *Server Backend* de ISC DHCP (obsoleto) a **Kea
+DHCP**.
+
+En *Services → DHCP Server → GESTION*:
+
+- Servidor DHCP activado en la interfaz GESTION.
+- Rango de direcciones: `10.10.10.100` – `10.10.10.199`.
+- Puerta de enlace y DNS por defecto: `10.10.10.1` (la propia interfaz).
+- Las IP de los servidores del diseño (DSR-MGMT `10.10.10.10`) quedan fuera
+  del rango DHCP.
+
+**Comprobación** (*Status → Interfaces*):
+
+```text
+GESTION Interface (opt1, em1.10)
+Status: up
+IPv4 Address: 10.10.10.1
+Subnet mask IPv4: 255.255.255.0
+```
+
+La LAN provisional (`em1`, 192.168.1.1/24) sigue funcionando: el panel web
+se mantiene accesible desde DSR-MGMT.
+
+**Estado y pendiente:**
+
+- La interfaz GESTION todavía no tiene reglas de firewall, por lo que pfSense
+  bloquea de momento el tráfico entrante por ella. Las reglas se crean en el
+  Día 9.
+- DSR-MGMT continúa en la LAN provisional hasta el Día 11, cuando se
+  configurará su interfaz `enp0s3.10` en la VLAN 10.
+- Las VLAN 20, 30 y 40 se crean en los Días 7 y 8.
+
+**Capturas:**
+- [ ] `dia06_vlan_creada.png` — lista de VLAN con la VLAN 10 sobre `em1`.
+- [ ] `dia06_interfaz_gestion.png` — configuración de la interfaz GESTION.
+- [ ] `dia06_dhcp_kea.png` — Server Backend con Kea DHCP.
+- [ ] `dia06_dhcp_gestion.png` — servidor DHCP de GESTION con el rango.
+- [ ] `dia06_estado_interfaces.png` — Status → Interfaces con GESTION up.

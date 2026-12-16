@@ -7,7 +7,7 @@
 | 3 | VirtualBox: creación de las 4 VM y red interna `dsr-trunk` | — | ✅ |
 | 4 | Instalación de pfSense CE 2.9.2 | FW | ✅ |
 | 5 | Panel web de pfSense, asistente inicial y DNS | FW + MGMT | ✅ |
-| 6 | VLAN 10 Gestión y DHCP | FW | ⬜ |
+| 6 | VLAN 10 Gestión y DHCP | FW | ✅ |
 | 7 | VLAN 20 DMZ | FW | ⬜ |
 | 8 | VLAN 30 Servicios y VLAN 40 Datos | FW | ⬜ |
 | 9 | Reglas de firewall entre VLAN | FW | ⬜ |
