@@ -453,3 +453,75 @@ Subnet mask IPv4: 255.255.255.0
 - [ ] `dia07_interfaz_dmz.png` — configuración de la interfaz DMZ.
 - [ ] `dia07_dhcp_dmz.png` — servidor DHCP de DMZ con el rango.
 - [ ] `dia07_estado_interfaces.png` — Status → Interfaces con DMZ up.
+
+## Día 8 — VLAN 30 Servicios y VLAN 40 Datos en pfSense
+
+**Fecha:** 16/12/2026 · **Lugar:** clase (ORI3)
+
+**Objetivo:** crear las dos VLAN que faltan (30 Servicios y 40 Datos) sobre
+el trunk `dsr-trunk`, con su interfaz, su IP y su servidor DHCP, siguiendo el
+mismo procedimiento de los Días 6 y 7.
+
+**Máquinas encendidas:** DSR-FW y DSR-MGMT (estación de administración, en
+la LAN provisional 192.168.1.0/24).
+
+**1. Crear las VLAN** (*Interfaces → Assignments → VLANs → Add*), con
+Parent Interface `em1` (el desplegable vuelve a proponer `em0`, hay que
+cambiarlo):
+
+| VLAN Tag | Descripción |
+|---|---|
+| `30` | `Servicios` |
+| `40` | `Datos` |
+
+La lista de VLAN muestra ahora las cuatro VLAN del diseño (10, 20, 30 y 40)
+sobre `em1`.
+
+**2. Asignar las VLAN como interfaces** (*Interface Assignments → Add*):
+la VLAN 30 aparece como `OPT3` (`em1.30`) y la VLAN 40 como `OPT4`
+(`em1.40`). Configuración de cada una:
+
+| Campo | SERVICIOS (OPT3) | DATOS (OPT4) |
+|---|---|---|
+| Enable | activado | activado |
+| Descripción | `SERVICIOS` | `DATOS` |
+| IPv4 Configuration Type | Static IPv4 | Static IPv4 |
+| IPv4 Address | `10.10.30.1/24` | `10.10.40.1/24` |
+| IPv4 Upstream gateway | None | None |
+
+Tras *Save* y *Apply Changes* en cada una, pfSense confirma que los cambios
+se aplicaron.
+
+**3. DHCP con Kea** (*Services → DHCP Server*), en cada interfaz:
+
+| Interfaz | Subred | Rango DHCP |
+|---|---|---|
+| SERVICIOS | `10.10.30.0/24` | `10.10.30.100` – `10.10.30.199` |
+| DATOS | `10.10.40.0/24` | `10.10.40.100` – `10.10.40.199` |
+
+Servidor DHCP activado en ambas, con puerta de enlace y DNS por defecto en
+la propia interfaz (`10.10.30.1` y `10.10.40.1`). La IP de DSR-DB según el
+diseño (`10.10.40.10`) queda fuera del rango DHCP. Tras *Save* y *Apply
+Changes* pfSense confirma que los cambios se aplicaron.
+
+**Comprobación** (*Status → Interfaces*):
+
+```text
+SERVICIOS Interface (opt3, em1.30)   Status: up   IPv4: 10.10.30.1   Mask: 255.255.255.0
+DATOS Interface (opt4, em1.40)       Status: up   IPv4: 10.10.40.1   Mask: 255.255.255.0
+```
+
+**Estado y pendiente:**
+
+- Las cuatro VLAN (GESTION, DMZ, SERVICIOS y DATOS) ya existen en pfSense
+  con su IP y su DHCP. Ninguna tiene todavía reglas de firewall, por lo que
+  pfSense bloquea el tráfico entrante por ellas. Las reglas entre VLAN se
+  crean en el Día 9.
+- DSR-WEB y DSR-DB no están encendidas ni configuradas; el DHCP de las
+  VLAN 20, 30 y 40 no se ha probado con ningún cliente.
+
+**Capturas:**
+- [ ] `dia08_vlans_creadas.png` — lista de VLAN con las cuatro sobre `em1`.
+- [ ] `dia08_asignacion_interfaces.png` — Interface Assignments con las cinco interfaces.
+- [ ] `dia08_dhcp_servicios_datos.png` — servidores DHCP de SERVICIOS y DATOS con sus rangos.
+- [ ] `dia08_estado_interfaces.png` — Status → Interfaces con SERVICIOS y DATOS up.
