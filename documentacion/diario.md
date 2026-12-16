@@ -702,3 +702,47 @@ autenticación por clave funciona.
 - [ ] `dia11_nmcli_vlan10.png` — creación de la conexión `vlan10` y `ip -br a` con `enp0s3.10`.
 - [ ] `dia11_pfsense_por_vlan.png` — panel de pfSense abierto en `https://10.10.10.1` desde DSR-MGMT.
 - [ ] `dia11_ssh_clave.png` — prueba SSH de `ansible` a localhost con `hostname`.
+
+---
+
+## Día 12 — DSR-WEB: instalación de Debian 13
+
+**Fecha:** 16/12/2026 · **Lugar:** clase (ORI3)
+**Objetivo:** instalar Debian 13 en DSR-WEB, sin entorno gráfico.
+**Máquinas encendidas:** DSR-FW y DSR-WEB (DSR-MGMT se apagó antes de
+empezar, según la planificación).
+
+**Instalación (modo texto, ISO `debian-13.8.0-amd64-netinst.iso`):**
+
+- Idioma español, ubicación España, teclado español.
+- Red por DHCP desde la LAN provisional de pfSense (`dsr-trunk` sin etiquetar),
+  como en DSR-MGMT.
+- Nombre de máquina `dsr-web`, dominio `dsr.local`.
+- Contraseña de root y usuario `nacho` (Nacho Herrero) establecidos por el
+  alumno (no se registran en el repositorio).
+- Particionado guiado con **LVM** en todo el disco de 20 GB (grupo
+  `dsr-web-vg`, volumen raíz ext4 y swap, y `/boot` aparte), todo en una
+  partición.
+- Réplica: España, `deb.debian.org`. Sin proxy. Sin popularity-contest.
+- Programas: solo **servidor SSH** y utilidades estándar del sistema. Se
+  desmarcaron el entorno de escritorio y GNOME, que venían marcados por
+  defecto. No se marcó "web server": Apache se instala a mano en el Día 13.
+- GRUB instalado en `/dev/sda`. Tras reiniciar, DSR-WEB arranca Debian 13 y
+  muestra el login de consola `dsr-web tty1`.
+
+**Nota:** esta vez la descarga desde la réplica funcionó a la primera, sin
+cambiar el DNS del instalador. Confirma que el reenvío DNS de pfSense
+(Día 5) resuelve el problema que hubo al instalar DSR-MGMT.
+
+**Estado y pendiente:**
+
+- DSR-WEB sigue en la red provisional (sin VLAN 20) y su IP la dio el DHCP de
+  la LAN. No se ha iniciado sesión todavía, así que falta comprobar la IP.
+- Pendiente de los días siguientes: poner la VLAN 20 con la IP definitiva
+  `10.10.20.10`, crear el usuario `ansible` con su clave y comprobar las reglas
+  del Día 9 (MySQL, SSH a MGMT y bloqueos).
+
+**Capturas:**
+- [ ] `dia12_web_particionado.png` — resumen del particionado LVM.
+- [ ] `dia12_web_programas.png` — selección de programas (solo SSH y utilidades).
+- [ ] `dia12_web_login.png` — consola de DSR-WEB con el login `dsr-web`.
