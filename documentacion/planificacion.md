@@ -8,7 +8,7 @@
 | 4 | Instalación de pfSense CE 2.9.2 | FW | ✅ |
 | 5 | Panel web de pfSense, asistente inicial y DNS | FW + MGMT | ✅ |
 | 6 | VLAN 10 Gestión y DHCP | FW | ✅ |
-| 7 | VLAN 20 DMZ | FW | ⬜ |
+| 7 | VLAN 20 DMZ | FW | ✅ |
 | 8 | VLAN 30 Servicios y VLAN 40 Datos | FW | ⬜ |
 | 9 | Reglas de firewall entre VLAN | FW | ⬜ |
 | 10 | DSR-MGMT: instalación de Debian 13 (con Xfce) | FW + MGMT | ✅ |

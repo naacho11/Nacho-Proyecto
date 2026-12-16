@@ -382,3 +382,74 @@ se mantiene accesible desde DSR-MGMT.
 - [ ] `dia06_dhcp_kea.png` — Server Backend con Kea DHCP.
 - [ ] `dia06_dhcp_gestion.png` — servidor DHCP de GESTION con el rango.
 - [ ] `dia06_estado_interfaces.png` — Status → Interfaces con GESTION up.
+
+## Día 7 — VLAN 20 DMZ en pfSense
+
+**Fecha:** 16/12/2026 · **Lugar:** clase (ORI3)
+
+**Objetivo:** crear la VLAN 20 (DMZ) en pfSense sobre el trunk `dsr-trunk`,
+con su interfaz, su IP y un servidor DHCP, igual que se hizo con la VLAN 10.
+
+**Máquinas encendidas:** DSR-FW y DSR-MGMT (estación de administración, en
+la LAN provisional 192.168.1.0/24).
+
+**1. Crear la VLAN** (*Interfaces → Assignments → VLANs → Add*):
+
+| Campo | Valor |
+|---|---|
+| Parent Interface | `em1` (lan, trunk `dsr-trunk`) |
+| VLAN Tag | `20` |
+| Descripción | `DMZ` |
+
+Como el desplegable vuelve a proponer `em0` (WAN), hay que cambiarlo a
+`em1`. La lista de VLAN muestra ahora la VLAN 10 (`Gestion`) y la VLAN 20
+(`DMZ`), las dos sobre `em1`.
+
+**2. Asignar la VLAN como interfaz** (*Interface Assignments → Add*): la
+VLAN 20 aparece como `OPT2` (`em1.20`). Se configura así:
+
+| Campo | Valor |
+|---|---|
+| Enable | activado |
+| Descripción | `DMZ` |
+| IPv4 Configuration Type | Static IPv4 |
+| IPv4 Address | `10.10.20.1/24` |
+| IPv4 Upstream gateway | None (es una red interna) |
+
+Tras *Save* y *Apply Changes*, pfSense confirma que los cambios se aplicaron.
+
+**3. DHCP con Kea** (*Services → DHCP Server → DMZ*):
+
+- Servidor DHCP activado en la interfaz DMZ (backend Kea DHCP, ya elegido
+  en el Día 6).
+- Subred `10.10.20.0/24`.
+- Rango de direcciones: `10.10.20.100` – `10.10.20.199`.
+- Puerta de enlace y DNS por defecto: `10.10.20.1` (la propia interfaz).
+- La IP de DSR-WEB según el diseño (`10.10.20.10`) queda fuera del rango
+  DHCP.
+
+Tras *Save* y *Apply Changes*, pfSense confirma que los cambios se aplicaron.
+
+**Comprobación** (*Status → Interfaces*):
+
+```text
+DMZ Interface (opt2, em1.20)
+Status: up
+IPv4 Address: 10.10.20.1
+Subnet mask IPv4: 255.255.255.0
+```
+
+**Estado y pendiente:**
+
+- La interfaz DMZ todavía no tiene reglas de firewall, por lo que pfSense
+  bloquea de momento el tráfico entrante por ella. Las reglas se crean en el
+  Día 9.
+- DSR-WEB no está encendida ni configurada todavía; no se ha probado el
+  DHCP con ningún cliente de la VLAN 20.
+- Las VLAN 30 y 40 se crean en el Día 8.
+
+**Capturas:**
+- [ ] `dia07_vlan_creada.png` — lista de VLAN con la VLAN 20 sobre `em1`.
+- [ ] `dia07_interfaz_dmz.png` — configuración de la interfaz DMZ.
+- [ ] `dia07_dhcp_dmz.png` — servidor DHCP de DMZ con el rango.
+- [ ] `dia07_estado_interfaces.png` — Status → Interfaces con DMZ up.
