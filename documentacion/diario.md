@@ -525,3 +525,90 @@ DATOS Interface (opt4, em1.40)       Status: up   IPv4: 10.10.40.1   Mask: 255.2
 - [ ] `dia08_asignacion_interfaces.png` — Interface Assignments con las cinco interfaces.
 - [ ] `dia08_dhcp_servicios_datos.png` — servidores DHCP de SERVICIOS y DATOS con sus rangos.
 - [ ] `dia08_estado_interfaces.png` — Status → Interfaces con SERVICIOS y DATOS up.
+
+---
+
+## Día 9 — Reglas de firewall entre VLAN
+
+**Fecha:** 16/12/2026 · **Lugar:** clase (ORI3)
+**Objetivo:** crear las reglas de firewall de las cuatro VLAN según la tabla
+de `arquitectura.md` §4, con política de denegar por defecto.
+**Máquinas encendidas:** DSR-FW, DSR-MGMT (para acceder al panel).
+
+**1. Alias** (*Firewall → Aliases*), para que las reglas sean legibles:
+
+| Alias | Tipo | Valor |
+|---|---|---|
+| `DSR_MGMT` | Host | `10.10.10.10` |
+| `DSR_WEB` | Host | `10.10.20.10` |
+| `DSR_DB` | Host | `10.10.40.10` |
+| `VLANS_INTERNAS` | Network | `10.10.10.0/24`, `10.10.20.0/24`, `10.10.30.0/24`, `10.10.40.0/24` |
+| `PUERTOS_WEB` | Port | `80`, `443` |
+
+**2. Reglas por interfaz** (*Firewall → Rules*). pfSense evalúa las reglas en
+la interfaz por la que entra el tráfico, gana la primera que coincide y el
+resto se bloquea.
+
+GESTION (VLAN 10), todas *Pass*:
+
+| # | Proto | Destino | Puerto | Descripción |
+|---|---|---|---|---|
+| 1 | TCP | `VLANS_INTERNAS` | 22 | SSH a las VLAN |
+| 2 | TCP | `VLANS_INTERNAS` | 9100 | métricas 9100 a las VLAN |
+| 3 | TCP | This Firewall (self) | 443 | panel web 443 |
+| 4 | TCP/UDP | This Firewall (self) | 53 | DNS al firewall |
+| 5 | TCP | `!VLANS_INTERNAS` (invertido) | `PUERTOS_WEB` | internet 80 443 |
+
+DMZ (VLAN 20):
+
+| # | Acción | Origen → Destino | Puerto | Descripción |
+|---|---|---|---|---|
+| 1 | Pass TCP | `DSR_WEB` → `DSR_DB` | 3306 | web a mysql |
+| 2 | Pass TCP | `DSR_WEB` → `DSR_MGMT` | 22 | web a mgmt ssh (Borg) |
+| 3 | Block | cualquiera → GESTION subnets | — | bloquear dmz a gestion |
+| 4 | Block | cualquiera → DATOS subnets | — | bloquear dmz a datos |
+| 5 | Pass TCP/UDP | cualquiera → This Firewall | 53 | DNS al firewall |
+| 6 | Pass TCP | cualquiera → `!VLANS_INTERNAS` | `PUERTOS_WEB` | internet 80 443 |
+
+SERVICIOS (VLAN 30):
+
+| # | Acción | Destino | Puerto | Descripción |
+|---|---|---|---|---|
+| 1 | Pass TCP/UDP | This Firewall | 53 | DNS al firewall |
+| 2 | Pass TCP | `!VLANS_INTERNAS` | `PUERTOS_WEB` | internet 80 443 |
+
+DATOS (VLAN 40):
+
+| # | Acción | Origen → Destino | Puerto | Descripción |
+|---|---|---|---|---|
+| 1 | Pass TCP | `DSR_DB` → `DSR_MGMT` | 22 | db a mgmt ssh (Borg) |
+| 2 | Pass TCP/UDP | cualquiera → This Firewall | 53 | DNS al firewall |
+| 3 | Pass TCP | cualquiera → `!VLANS_INTERNAS` | `PUERTOS_WEB` | internet 80 443 |
+
+Tras *Apply Changes* pfSense confirma que los cambios se aplicaron y las
+reglas se recargan.
+
+**Decisiones:**
+
+- "Internet" se implementa como destino invertido `!VLANS_INTERNAS`
+  (cualquier destino que no sea una VLAN interna) con los puertos 80/443.
+- Se añade DNS (53) hacia el propio firewall porque los clientes usan
+  pfSense como DNS; no estaba en la tabla original.
+- Las reglas Block de DMZ van antes de las de salida a Internet, y lo que no
+  coincide con ninguna regla queda bloqueado por la denegación por defecto.
+- La regla WAN → `DSR_WEB` (80/443) y su NAT se dejan para los Días 12-13.
+- Las reglas de LAN (192.168.1.0/24, provisional) no se tocan: DSR-MGMT
+  administra pfSense por ahí hasta el Día 11.
+
+**Estado y pendiente:**
+
+- Reglas creadas y aplicadas, pero **sin probar**: DSR-WEB y DSR-DB todavía
+  no están configuradas, así que no hay tráfico real que las ejercite.
+- La comprobación funcional (SSH desde MGMT, MySQL desde WEB, bloqueo
+  DMZ → GESTION) se hará cuando las máquinas estén en sus VLAN.
+
+**Capturas:**
+- [ ] `dia09_alias.png` — Firewall → Aliases con los cinco alias.
+- [ ] `dia09_reglas_gestion.png` — reglas de GESTION.
+- [ ] `dia09_reglas_dmz.png` — reglas de DMZ.
+- [ ] `dia09_reglas_servicios_datos.png` — reglas de SERVICIOS y DATOS.
