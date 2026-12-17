@@ -894,3 +894,64 @@ antes de empezar, según la planificación).
 - [ ] `dia14_db_particionado.png` — resumen del particionado LVM (`dsr-db-vg`).
 - [ ] `dia14_db_programas.png` — selección de programas (solo SSH y utilidades).
 - [ ] `dia14_db_login.png` — consola de DSR-DB con el login `dsr-db`.
+
+---
+
+## Día 15 — MySQL 8.4 LTS: base de datos, usuario y acceso solo desde DSR-WEB
+
+**Fecha:** 17/12/2026 · **Lugar:** clase (ORI3)
+**Objetivo:** instalar MySQL 8.4 LTS en DSR-DB, crear la base de datos del
+portal y un usuario que solo pueda entrar desde DSR-WEB, y pasar DSR-DB a la
+VLAN 40 (Datos).
+**Máquinas encendidas:** DSR-FW, DSR-DB y DSR-WEB (para las pruebas).
+
+**1. Script del día.** Igual que en el Día 13, los pasos están en
+`scripts/dia15_dsr_db.sh`. Se descarga desde GitHub, se comprueba con
+`md5sum` y se ejecuta como root (entrando con `nacho` y `su -`):
+
+```bash
+wget -q -O d15.sh https://raw.githubusercontent.com/naacho11/Nacho-Proyecto/dia15-mysql/scripts/dia15_dsr_db.sh
+md5sum d15.sh && bash d15.sh
+```
+
+| Paso | Detalle |
+|---|---|
+| Repositorio de MySQL | Debian 13 solo trae MariaDB, así que se añade el repositorio oficial de Oracle (`repo.mysql.com/apt/debian trixie mysql-8.4-lts`), firmado con sus claves 2023 y 2025 en `/usr/share/keyrings/mysql.gpg` |
+| Instalación | `mysql-server` **8.4.13** (MySQL Community Server). El root de MySQL entra por socket desde el root del sistema, sin contraseña |
+| Escucha | `/etc/mysql/mysql.conf.d/zz-dsr.cnf`: `bind-address = 10.10.40.10` y `mysqlx = OFF` (sin el puerto 33060) |
+| Base de datos | `dsr` (utf8mb4) con la tabla `contactos` (id, nombre, email, mensaje, creado) para el formulario del portal |
+| Usuario | `dsr_app@10.10.20.10` con `SELECT, INSERT, UPDATE, DELETE` solo sobre `dsr.*`. Su contraseña se genera al azar y queda en `/root/dsr_app.pass` (permisos 600, no se sube al repositorio) |
+| Red | Igual que DSR-WEB: `enp0s3` sin IP (trunk) y `enp0s3.40` con `10.10.40.10/24`, puerta de enlace y DNS `10.10.40.1` |
+
+**Comprobación en DSR-DB:**
+
+| Prueba | Resultado |
+|---|---|
+| `mysql --version` | `Ver 8.4.13 for Linux on x86_64 (MySQL Community Server - GPL)` |
+| `ss -ltnp` | Solo `10.10.40.10:3306` (mysqld); el 33060 no escucha |
+| `SHOW GRANTS FOR 'dsr_app'@'10.10.20.10'` | `USAGE ON *.*` y `SELECT, INSERT, UPDATE, DELETE ON dsr.*` |
+| `SHOW TABLES FROM dsr` | `contactos` |
+| `ip -br a` y DNS | `enp0s3.40` UP con `10.10.40.10/24`; `DNS_OK` |
+
+**Comprobación desde DSR-WEB** (con `netcat-openbsd`):
+
+| Prueba | Resultado | Por qué |
+|---|---|---|
+| `nc -zv 10.10.40.10 3306` | `succeeded` | Regla DMZ "web a mysql 3306" del Día 9 |
+| `nc -zv 10.10.40.10 22` | `timed out` | Regla DMZ "bloquear dmz a datos" |
+| `nc -zv 10.10.40.10 33060` | `timed out` | Bloqueado por pfSense y además X Protocol apagado |
+
+**Estado y pendiente:**
+
+- El acceso real con `dsr_app` (cliente MySQL desde DSR-WEB) queda para
+  cuando el portal use la base de datos: la contraseña está en
+  `/root/dsr_app.pass` de DSR-DB y habrá que llevarla a la configuración de
+  la web (o a `variables/vault.yml` cifrado con Ansible Vault).
+- La contraseña de `dsr_app` no está en el repositorio.
+- Usuario `ansible` en DSR-DB: pendiente (días de Ansible).
+
+**Capturas:**
+- [ ] `dia15_mysql_instalado.png` — `mysql --version` y fin de la instalación.
+- [ ] `dia15_mysql_grants.png` — salida del script con el usuario, los permisos y la tabla.
+- [ ] `dia15_red_vlan40.png` — `ip -br a` con `enp0s3.40` y `ss` con el 3306.
+- [ ] `dia15_pruebas_desde_web.png` — `nc` desde DSR-WEB: 3306 sí, 22 y 33060 no.
