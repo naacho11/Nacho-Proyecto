@@ -746,3 +746,95 @@ cambiar el DNS del instalador. Confirma que el reenvío DNS de pfSense
 - [ ] `dia12_web_particionado.png` — resumen del particionado LVM.
 - [ ] `dia12_web_programas.png` — selección de programas (solo SSH y utilidades).
 - [ ] `dia12_web_login.png` — consola de DSR-WEB con el login `dsr-web`.
+
+---
+
+## Día 13 — Apache 2.4 y portal web de DSR
+
+**Fecha:** 17/12/2026 · **Lugar:** clase (ORI3)
+**Objetivo:** instalar Apache 2.4 en DSR-WEB, publicar el portal de DSR y
+dejar la máquina en la VLAN 20 (DMZ) con su IP definitiva.
+**Máquinas encendidas:** DSR-FW y DSR-WEB (arrancadas desde el disco
+externo, `E:\Maquinas proyecto`).
+
+**0. Máquinas en el disco externo.** Las cuatro VM (DSR-FW, DSR-MGMT,
+DSR-WEB y DSR-DB) están ahora en `E:\Maquinas proyecto\<VM>` (movidas con
+*Máquina → Mover…* de VirtualBox), para poder trabajar con el mismo disco en
+clase y en casa.
+
+**1. Portal y script en el repositorio.** Para no teclear ficheros largos en
+la consola, se añaden al repositorio:
+
+| Fichero | Contenido |
+|---|---|
+| `web/index.html` | Portal de DSR (servicios, cómo trabajamos, contacto) con la paleta y tipografías del manual de identidad |
+| `scripts/dia13_dsr_web.sh` | Pasos del día: paquete `vlan`, portal, VirtualHost, Apache y red de la VLAN 20 |
+
+**2. Instalación de Apache** (como root, aún por la red provisional):
+
+```bash
+apt-get update && apt-get install -y apache2 wget
+```
+
+Versión instalada: Apache 2.4.72.
+
+**3. Script del día.** Se descarga desde GitHub, se comprueba con `md5sum`
+que coincide con el del repositorio y se ejecuta:
+
+```bash
+wget -q -O d13.sh https://raw.githubusercontent.com/naacho11/Nacho-Proyecto/dia13-apache-portal/scripts/dia13_dsr_web.sh
+md5sum d13.sh && bash d13.sh
+```
+
+Lo que hace:
+
+| Paso | Detalle |
+|---|---|
+| Paquete `vlan` | Etiquetado 802.1Q con ifupdown |
+| Portal | `/var/www/dsr/index.html`, propietario `root:www-data`, permisos 644 |
+| VirtualHost | `/etc/apache2/sites-available/dsr.conf` a partir de `plantillas/apache_dsr.conf.j2` (`www.dsr.lan`, `/var/www/dsr`, sin listado de directorios, cabeceras `nosniff` y `SAMEORIGIN`, logs `dsr_*.log`) |
+| Ocultar versión | `ServerTokens Prod` y `ServerSignature Off` |
+| Apache | `a2enmod headers`, `a2ensite dsr`, `a2dissite 000-default`, `configtest` y recarga |
+| Red | `enp0s3` sin IP (trunk) y `enp0s3.20` con `10.10.20.10/24`, puerta de enlace y DNS `10.10.20.1` |
+
+`/etc/network/interfaces` resultante:
+
+```text
+auto enp0s3
+iface enp0s3 inet manual
+    up ip link set dev enp0s3 up
+
+auto enp0s3.20
+iface enp0s3.20 inet static
+    address 10.10.20.10/24
+    gateway 10.10.20.1
+    vlan-raw-device enp0s3
+```
+
+**Problema y solución:** con `inet manual`, ifupdown no levanta el enlace y
+`enp0s3` quedó en `DOWN`, así que la VLAN 20 no tenía enlace
+(`LOWERLAYERDOWN`). Se añadió `up ip link set dev enp0s3 up` a la interfaz
+y se levantó a mano; el script del repositorio ya incluye la corrección.
+
+**Comprobación:**
+
+| Prueba | Resultado |
+|---|---|
+| `ip -br a` | `enp0s3` UP sin IP, `enp0s3.20` UP con `10.10.20.10/24` |
+| `apache2ctl -S` | `*:80 www.dsr.lan (/etc/apache2/sites-enabled/dsr.conf)` |
+| `wget -S http://10.10.20.10/` | `HTTP/1.1 200 OK`, `Server: Apache` (sin versión), `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN` |
+| DNS y salida a Internet desde la DMZ | `getent hosts deb.debian.org` resuelve y `wget --spider https://deb.debian.org` funciona |
+| DMZ → GESTION (`https://10.10.10.1`) | Falla (`RC=4`): la regla de bloqueo del Día 9 funciona |
+
+**Estado y pendiente:**
+
+- DSR-WEB ya no usa la red provisional 192.168.1.0/24.
+- Publicación hacia fuera (regla WAN → `DSR_WEB` 80/443 y NAT en pfSense):
+  pendiente, junto con verlo desde un navegador.
+- Usuario `ansible` y su clave en DSR-WEB: pendiente (días de Ansible).
+
+**Capturas:**
+- [ ] `dia13_apache_instalado.png` — fin de `apt-get install apache2`.
+- [ ] `dia13_script_salida.png` — salida del script con `apache2ctl -S` y `HTTP/1.1 200 OK`.
+- [ ] `dia13_red_vlan20.png` — `ip -br a` con `enp0s3.20` y la prueba `INTERNET_OK`.
+- [ ] `dia13_bloqueo_dmz_gestion.png` — prueba a `10.10.10.1` con `RC=4`.

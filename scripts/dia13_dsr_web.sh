@@ -67,6 +67,7 @@ iface lo inet loopback
 # Trunk hacia pfSense (sin IP, solo transporta las VLAN)
 auto enp0s3
 iface enp0s3 inet manual
+    up ip link set dev enp0s3 up
 
 # VLAN 20 - DMZ
 auto enp0s3.20
