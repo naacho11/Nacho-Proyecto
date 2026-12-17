@@ -856,3 +856,41 @@ pfSense → port forward → DSR-WEB (VLAN 20).
 - [ ] `dia13_bloqueo_dmz_gestion.png` — prueba a `10.10.10.1` con `RC=4`.
 - [ ] `dia13_nat_port_forward.png` — regla de Port Forward en pfSense.
 - [ ] `dia13_portal_navegador.png` — portal abierto en `http://localhost:8080` desde Windows.
+
+---
+
+## Día 14 — DSR-DB: instalación de Debian 13
+
+**Fecha:** 17/12/2026 · **Lugar:** clase (ORI3)
+**Objetivo:** instalar Debian 13 en DSR-DB, sin entorno gráfico.
+**Máquinas encendidas:** DSR-FW y DSR-DB (DSR-MGMT y DSR-WEB se apagaron
+antes de empezar, según la planificación).
+
+**Instalación (modo texto, ISO `debian-13.8.0-amd64-netinst.iso`):**
+
+- Idioma español, ubicación España, teclado español.
+- Red por DHCP desde la LAN provisional de pfSense (`dsr-trunk` sin
+  etiquetar), igual que DSR-WEB en el Día 12.
+- Nombre de máquina `dsr-db`, dominio `dsr.local`.
+- Contraseña de root y usuario `nacho` (Nacho Herrero) puestas por el
+  alumno (no se registran en el repositorio).
+- Particionado guiado con **LVM** en todo el disco de 20 GB (grupo
+  `dsr-db-vg`, volumen raíz ext4 y swap, `/boot` ext4 en `sda1`), todo en
+  una partición.
+- Réplica España, `deb.debian.org`, sin proxy y sin popularity-contest.
+- Programas: solo **servidor SSH** y utilidades estándar. Se desmarcaron el
+  entorno de escritorio y GNOME, que venían marcados por defecto.
+- GRUB en `/dev/sda`. Tras reiniciar, DSR-DB arranca Debian 13 y muestra el
+  login de consola `dsr-db tty1`.
+
+**Estado y pendiente:**
+
+- DSR-DB sigue en la red provisional, sin VLAN 40. Se pasará a la VLAN 40
+  con `10.10.40.10` al preparar MySQL (Día 15), igual que se hizo con
+  DSR-WEB en el Día 13.
+- Usuario `ansible` y su clave: pendiente (días de Ansible).
+
+**Capturas:**
+- [ ] `dia14_db_particionado.png` — resumen del particionado LVM (`dsr-db-vg`).
+- [ ] `dia14_db_programas.png` — selección de programas (solo SSH y utilidades).
+- [ ] `dia14_db_login.png` — consola de DSR-DB con el login `dsr-db`.

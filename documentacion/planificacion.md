@@ -15,7 +15,7 @@
 | 11 | DSR-MGMT: VLAN en Debian, usuario `ansible` y SSH con claves | FW + MGMT | ✅ |
 | 12 | DSR-WEB: instalación de Debian 13 | FW + WEB | ✅ |
 | 13 | Apache 2.4 y portal web de DSR | FW + WEB | ✅ |
-| 14 | DSR-DB: instalación de Debian 13 | FW + DB | ⬜ |
+| 14 | DSR-DB: instalación de Debian 13 | FW + DB | ✅ |
 | 15 | MySQL 8.4 LTS: base de datos, usuario y acceso solo desde DSR-WEB | FW + WEB + DB | ⬜ |
 | 16 | Docker Engine en DSR-WEB | FW + WEB | ⬜ |
 | 17 | Servicios con Docker Compose | FW + WEB | ⬜ |
