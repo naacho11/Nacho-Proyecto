@@ -755,7 +755,7 @@ cambiar el DNS del instalador. Confirma que el reenvío DNS de pfSense
 **Objetivo:** instalar Apache 2.4 en DSR-WEB, publicar el portal de DSR y
 dejar la máquina en la VLAN 20 (DMZ) con su IP definitiva.
 **Máquinas encendidas:** DSR-FW y DSR-WEB (arrancadas desde el disco
-externo, `E:\Maquinas proyecto`).
+externo, `E:\Maquinas proyecto`); DSR-MGMT para el panel de pfSense en el paso 4.
 
 **0. Máquinas en el disco externo.** Las cuatro VM (DSR-FW, DSR-MGMT,
 DSR-WEB y DSR-DB) están ahora en `E:\Maquinas proyecto\<VM>` (movidas con
@@ -826,11 +826,27 @@ y se levantó a mano; el script del repositorio ya incluye la corrección.
 | DNS y salida a Internet desde la DMZ | `getent hosts deb.debian.org` resuelve y `wget --spider https://deb.debian.org` funciona |
 | DMZ → GESTION (`https://10.10.10.1`) | Falla (`RC=4`): la regla de bloqueo del Día 9 funciona |
 
+**4. Publicación del portal hacia fuera (WAN → DSR-WEB).** Se enciende
+también DSR-MGMT para entrar al panel de pfSense (tres máquinas, el máximo
+en clase).
+
+| Dónde | Cambio |
+|---|---|
+| VirtualBox, DSR-FW, adaptador 1 (NAT) | Reenvío de puertos `web-dsr`: TCP `127.0.0.1:8080` del PC → puerto 80 de la WAN de pfSense |
+| pfSense, *Interfaces → WAN* | Desmarcado **Block private networks** (la NAT de VirtualBox usa `10.0.2.0/24`, que es privada y se bloqueaba). *Block bogon networks* sigue activo |
+| pfSense, *Firewall → NAT → Port Forward* | WAN, TCP, destino *WAN address* puerto HTTP (80) → `DSR_WEB` puerto 80, descripción "wan a web http 80", con regla de firewall asociada creada automáticamente |
+
+Solo se publica el 80: Apache todavía no tiene HTTPS, así que el 443 se
+publicará cuando haya certificado.
+
+**Comprobación:** desde el navegador de Windows, `http://localhost:8080`
+muestra el portal de DSR. El recorrido es PC → NAT de VirtualBox → WAN de
+pfSense → port forward → DSR-WEB (VLAN 20).
+
 **Estado y pendiente:**
 
 - DSR-WEB ya no usa la red provisional 192.168.1.0/24.
-- Publicación hacia fuera (regla WAN → `DSR_WEB` 80/443 y NAT en pfSense):
-  pendiente, junto con verlo desde un navegador.
+- HTTPS (443) en Apache y su publicación: pendiente.
 - Usuario `ansible` y su clave en DSR-WEB: pendiente (días de Ansible).
 
 **Capturas:**
@@ -838,3 +854,5 @@ y se levantó a mano; el script del repositorio ya incluye la corrección.
 - [ ] `dia13_script_salida.png` — salida del script con `apache2ctl -S` y `HTTP/1.1 200 OK`.
 - [ ] `dia13_red_vlan20.png` — `ip -br a` con `enp0s3.20` y la prueba `INTERNET_OK`.
 - [ ] `dia13_bloqueo_dmz_gestion.png` — prueba a `10.10.10.1` con `RC=4`.
+- [ ] `dia13_nat_port_forward.png` — regla de Port Forward en pfSense.
+- [ ] `dia13_portal_navegador.png` — portal abierto en `http://localhost:8080` desde Windows.
