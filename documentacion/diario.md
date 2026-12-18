@@ -1070,3 +1070,74 @@ con `docker compose config`, y ejecuta `docker compose pull` y
 - [ ] `dia17_compose_yml.png` — `cat /opt/dsr/docker-compose.yml`.
 - [ ] `dia17_compose_ps.png` — `docker compose ps` con node-exporter `Up`.
 - [ ] `dia17_metricas.png` — `curl` a `:9100/metrics` con `node_uname_info`.
+
+---
+
+## Día 18 — Ansible: instalación, inventario y `ansible all -m ping`
+
+**Fecha:** 18/12/2026 · **Lugar:** clase (ORI3)
+**Objetivo:** instalar Ansible en DSR-MGMT (nodo de control), preparar
+DSR-WEB para que Ansible la gestione y comprobar la conexión con
+`ansible all -m ping`.
+**Máquinas encendidas:** DSR-FW, DSR-MGMT y DSR-WEB.
+
+**1. DSR-MGMT** (`scripts/dia18_mgmt.sh`, ejecutado como root con `su -`):
+
+| Paso | Detalle |
+|---|---|
+| Paquetes | `ansible` 12.0.0 (ansible-core **2.19.11**), `git`, `sudo` |
+| sudo | `/etc/sudoers.d/ansible`: `ansible ALL=(ALL) NOPASSWD:ALL` (validado con `visudo -c`) |
+| Repositorio | Clonado como `ansible` en `/home/ansible/nacho-proyecto` (rama `dia18-ansible`), así `ansible.cfg` e `inventario/` se usan tal cual |
+| known_hosts | `ssh-keyscan` de la huella ed25519 de DSR-WEB (se mantiene `host_key_checking = True`) |
+| Clave pública | `scp` de `/home/ansible/.ssh/id_ed25519.pub` a `nacho@10.10.20.10:/tmp/ansible.pub` (contraseña de `nacho` puesta por el alumno) |
+
+**2. DSR-WEB** (`scripts/dia18_web.sh`, como root):
+
+| Paso | Detalle |
+|---|---|
+| sudo | Instalado (no venía en la instalación mínima) |
+| Usuario `ansible` | Sin contraseña (`adduser --disabled-password`): solo entra con clave |
+| `authorized_keys` | La clave `ssh-ed25519 ... ansible-dsr-mgmt` copiada desde `/tmp`, permisos 700/600; se borra el fichero de `/tmp` |
+| sudo | `/etc/sudoers.d/ansible` igual que en DSR-MGMT |
+
+**3. Inventario.** Se cambia en `inventario/inventory.ini` la clave privada
+a `~/.ssh/id_ed25519` (la que se generó en el Día 11). Grupos: `gestion`
+(dsr-mgmt, conexión local), `web` (dsr-web) y `datos` (dsr-db), todos dentro
+de `servidores`, con `ansible_user=ansible`.
+
+**Comprobación** (como `ansible` en DSR-MGMT, desde la raíz del repositorio):
+
+```text
+$ ansible all -m ping
+dsr-mgmt | SUCCESS => { "ping": "pong" }
+dsr-web  | SUCCESS => { "ping": "pong" }
+dsr-db   | UNREACHABLE! => ... connect to host 10.10.40.10 port 22: Connection timed out
+
+$ ansible web -b -m command -a id
+dsr-web | CHANGED | rc=0 >>
+uid=0(root) gid=0(root) grupos=0(root)
+```
+
+- DSR-MGMT y DSR-WEB responden: la conexión SSH por clave a través de pfSense
+  (regla GESTION → VLAN puerto 22) funciona.
+- `-b` (become) da root en DSR-WEB: sudo sin contraseña funciona.
+- DSR-DB sale como `UNREACHABLE` porque está apagada (en clase se trabaja
+  con un máximo de tres máquinas) y aún no tiene el usuario `ansible`.
+
+**Incidencia:** durante la instalación de Ansible en DSR-MGMT, la consola de
+DSR-WEB mostró `watchdog: BUG: soft lockup - CPU#1 stuck for 203s!
+[containerd-shim]`. Fue un parón de la máquina virtual por la carga del PC
+con tres VM a la vez; después `uptime` daba carga 0 y todo siguió
+funcionando.
+
+**Estado y pendiente:**
+
+- Preparar DSR-DB igual (usuario `ansible`, clave y sudo) cuando esté
+  encendida junto a DSR-MGMT (Día 20).
+- DSR-MGMT sigue teniendo también la IP provisional `192.168.1.100`.
+
+**Capturas:**
+- [ ] `dia18_ansible_version.png` — `ansible --version` en DSR-MGMT.
+- [ ] `dia18_inventario.png` — `ansible-inventory --graph`.
+- [ ] `dia18_ping.png` — `ansible all -m ping` con mgmt y web en verde.
+- [ ] `dia18_become.png` — `ansible web -b -m command -a id` con `uid=0(root)`.
