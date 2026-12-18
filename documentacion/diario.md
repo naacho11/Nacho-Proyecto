@@ -1755,3 +1755,106 @@ encontrada`). Se desactivó y se repitió.
 - [ ] `dia25_web.png` — consola de DSR-WEB (tanda 3): MySQL ABIERTO.
 - [ ] `dia25_db.png` — consola de DSR-DB (tanda 3).
 - [ ] `dia25_copia_web.png` — primera copia de DSR-WEB.
+
+---
+
+## Día 26 — Pruebas completas y corrección de errores
+
+**Fecha:** 18/12/2026 · **Lugar:** clase (ORI3)
+**Objetivo:** corregir lo detectado en el Día 25 y en el arranque, volver a
+pasar todos los playbooks y repetir las pruebas.
+**Máquinas encendidas:** DSR-FW y DSR-MGMT; DSR-WEB primero y DSR-DB después.
+
+### Corrección 1 — SSH sin contraseñas y solo `borg` desde los servidores
+
+**Problema (Día 25):** DSR-WEB y DSR-DB pueden llegar al puerto 22 de
+DSR-MGMT (lo necesitan para Borg). Con `PasswordAuthentication yes`, un
+servidor comprometido podría intentar adivinar contraseñas de otros usuarios
+de DSR-MGMT.
+
+**Solución (rol `seguridad`):**
+
+| Cambio | Detalle |
+|---|---|
+| `ssh_password_authentication: false` | Los tres servidores solo aceptan claves (ya todos las usan) |
+| `/etc/ssh/sshd_config.d/90-dsr-borg.conf` (solo DSR-MGMT) | `Match Address 10.10.20.10,10.10.40.10` → `AllowUsers borg` |
+
+El handler hace `sshd -t` antes de reiniciar SSH, así que una configuración
+mal escrita no deja la máquina sin acceso.
+
+**Comprobación** (`scripts/dia26_comprobaciones.sh`, con `sshd -T`):
+
+| Usuario | Origen | AllowUsers | Contraseñas |
+|---|---|---|---|
+| nacho | 10.10.10.10 (gestión) | (todos) | no |
+| nacho | 10.10.20.10 (WEB) | borg | no |
+| ansible | 10.10.40.10 (DB) | borg | no |
+| borg | 10.10.20.10 / 10.10.40.10 | borg | no |
+
+Prueba real desde DSR-WEB y DSR-DB con la clave de Borg y el usuario `nacho`:
+`Permission denied (publickey)`, y en el registro de DSR-MGMT:
+`User nacho from 10.10.20.10 not allowed because not listed in AllowUsers`
+(igual desde `10.10.40.10`). Las copias de Borg siguen funcionando.
+
+### Corrección 2 — node_exporter no arrancaba en DSR-MGMT
+
+**Problema:** al encender DSR-MGMT apareció
+`[FAILED] Failed to start prometheus-node-exporter.service`. En el registro:
+
+```
+listen tcp 10.10.10.10:9100: bind: cannot assign requested address
+prometheus-node-exporter.service: Start request repeated too quickly.
+```
+
+node_exporter arrancaba antes de que NetworkManager levantara la VLAN 10,
+fallaba al escuchar en `10.10.10.10` y, tras 6 intentos seguidos, systemd lo
+dejaba parado. Grafana mostraba DSR-MGMT como **CAÍDO** aunque la máquina
+estuviera encendida. En DSR-DB no pasaba: `ifupdown` levanta la red antes.
+
+**Solución (rol `monitorizacion`):**
+`/etc/systemd/system/prometheus-node-exporter.service.d/10-dsr-red.conf`
+
+```ini
+[Unit]
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+```
+
+Espera a que la red esté lista y, si aun así falla, lo reintenta cada 5 s sin
+rendirse. Se aplica en DSR-MGMT y DSR-DB (en DSR-WEB va en Docker con
+`restart: unless-stopped`).
+
+### Revisión — copias por cron
+
+En DSR-WEB no existía `/var/log/dsr-backup.log`. No era un fallo:
+`journalctl --list-boots` muestra que DSR-WEB se apagó a las 17:01 y volvió a
+arrancar a las 18:27, así que nunca estuvo encendida en un minuto 15. En
+DSR-DB el cron sí se ejecutó a las 17:15 y registró
+`ERROR en la copia (borg rc=2)` porque DSR-MGMT estaba apagada: el script
+detecta el fallo y lo deja en el registro, como debe.
+
+### Pruebas completas
+
+| Prueba | Resultado |
+|---|---|
+| `base.yml` + `monitorizacion.yml --limit gestion,web` | `dsr-mgmt changed=7`, `dsr-web changed=2`, `failed=0` |
+| `site.yml --limit gestion,web` (todos los roles) | `dsr-mgmt ok=42 changed=0`, `dsr-web ok=39 changed=0` |
+| `site.yml --limit gestion,datos` | Primera: `dsr-db changed=5` (correcciones); segunda: `changed=0` en las dos |
+| node_exporter en DSR-MGMT tras la corrección | `active`, 0 reinicios |
+| Prometheus `up` | dsr-mgmt 1, dsr-web 1, dsr-db 1, prometheus 1 (cada uno con su máquina encendida) |
+| Portal (`curl` en DSR-WEB) | HTTP 200 |
+| Pruebas del Día 25 (`mgmt,web` y `mgmt,db`) | MGMT 6+6, WEB 8, DB 7: **0 fallos** |
+
+`site.yml` es idempotente en las tres máquinas: la infraestructura completa
+se puede volver a aplicar sin cambios.
+
+**Capturas:**
+- [ ] `dia26_node_exporter_error.png` — registro con `bind: cannot assign requested address`.
+- [ ] `dia26_comprobaciones.png` — salida de `dia26_comprobaciones.sh` (node_exporter y SSH).
+- [ ] `dia26_ssh_allowusers.png` — `not allowed because not listed in AllowUsers`.
+- [ ] `dia26_site_idempotente.png` — PLAY RECAP de `site.yml` con `changed=0`.

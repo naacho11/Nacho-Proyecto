@@ -27,7 +27,7 @@
 | 23 | BorgBackup: repositorio y primera copia | FW + MGMT + DB | ✅ |
 | 24 | Scripts Bash, cron y prueba de restauración | FW + MGMT + DB | ✅ |
 | 25 | Pruebas de seguridad: aislamiento, puertos y reglas | FW + WEB + DB | ✅ |
-| 26 | Pruebas completas y corrección de errores | Según prueba | ⬜ |
+| 26 | Pruebas completas y corrección de errores | Según prueba | ✅ |
 | 27 | Documentación final, Git y entrega | — | ⬜ |
 
 En el equipo de clase (ORI3) se respeta el máximo de tres máquinas
