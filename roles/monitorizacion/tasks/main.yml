@@ -23,6 +23,37 @@
   when: "'web' not in group_names"
   notify: Reiniciar node_exporter
 
+# Día 26: al arrancar, node_exporter fallaba porque intentaba escuchar en la
+# IP de la VLAN antes de que la interfaz estuviera levantada, y systemd lo
+# daba por perdido tras varios intentos seguidos.
+- name: Carpeta de ajustes de systemd para node_exporter
+  ansible.builtin.file:
+    path: /etc/systemd/system/prometheus-node-exporter.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: "'web' not in group_names"
+
+- name: node_exporter espera a la red y se reintenta con pausa
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/prometheus-node-exporter.service.d/10-dsr-red.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Gestionado por Ansible (rol monitorizacion) - Día 26
+      [Unit]
+      Wants=network-online.target
+      After=network-online.target
+      StartLimitIntervalSec=0
+
+      [Service]
+      Restart=on-failure
+      RestartSec=5s
+  when: "'web' not in group_names"
+  notify: Reiniciar node_exporter
+
 - name: node_exporter arrancado
   ansible.builtin.systemd:
     name: prometheus-node-exporter
