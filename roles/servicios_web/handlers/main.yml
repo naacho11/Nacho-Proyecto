@@ -1,0 +1,4 @@
+---
+- name: Recargar Apache
+  ansible.builtin.shell: apache2ctl configtest && systemctl reload apache2
+  changed_when: true

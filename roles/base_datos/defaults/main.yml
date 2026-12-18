@@ -1,0 +1,12 @@
+---
+# Rol base_datos - DSR-DB (MySQL 8.4 LTS)
+debian_codename: "trixie"
+mysql_serie: "mysql-8.4-lts"
+mysql_bind_address: "10.10.40.10"
+mysql_database: "dsr"
+mysql_user: "dsr_app"
+mysql_app_host: "10.10.20.10"
+mysql_app_privilegios: "SELECT,INSERT,UPDATE,DELETE"
+# Fichero (solo root) con la contraseña de dsr_app en DSR-DB. Se usa
+# mientras variables/vault.yml no tenga una contraseña real cifrada.
+mysql_app_password_file: "/root/dsr_app.pass"

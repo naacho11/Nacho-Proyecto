@@ -1,0 +1,119 @@
+---
+# Rol base_datos: automatiza lo hecho a mano en el Día 15
+
+- name: Paquetes previos (gnupg y conector Python para los módulos de MySQL)
+  ansible.builtin.apt:
+    name: [gnupg, python3-pymysql, openssl]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Claves del repositorio de MySQL (Oracle, 2023 y 2025)
+  ansible.builtin.shell: |
+    set -o pipefail
+    rm -f /usr/share/keyrings/mysql.gpg
+    for k in RPM-GPG-KEY-mysql-2023 RPM-GPG-KEY-mysql-2025; do
+      wget -q -O - "https://repo.mysql.com/${k}" | gpg --dearmor >> /usr/share/keyrings/mysql.gpg
+    done
+  args:
+    executable: /bin/bash
+    creates: /usr/share/keyrings/mysql.gpg
+
+- name: Repositorio oficial de MySQL 8.4 LTS
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/mysql.list
+    mode: "0644"
+    content: "deb [signed-by=/usr/share/keyrings/mysql.gpg] http://repo.mysql.com/apt/debian {{ debian_codename }} {{ mysql_serie }}\n"
+  register: repo_mysql
+
+- name: MySQL Server 8.4
+  ansible.builtin.apt:
+    name: mysql-server
+    state: present
+    update_cache: "{{ repo_mysql.changed }}"
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+
+- name: MySQL escucha solo en la VLAN 40
+  ansible.builtin.template:
+    src: zz-dsr.cnf.j2
+    dest: /etc/mysql/mysql.conf.d/zz-dsr.cnf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reiniciar MySQL
+
+- name: MySQL arrancado y activo al inicio
+  ansible.builtin.systemd:
+    name: mysql
+    state: started
+    enabled: true
+
+- name: Aplicar ya la configuración si ha cambiado
+  ansible.builtin.meta: flush_handlers
+
+# --- Contraseña del usuario de la web ---
+- name: Usar la contraseña de vault.yml si es real
+  ansible.builtin.set_fact:
+    dsr_app_password: "{{ vault_mysql_app_password }}"
+  when:
+    - vault_mysql_app_password is defined
+    - vault_mysql_app_password != "CAMBIAR"
+  no_log: true
+
+- name: Generar contraseña en DSR-DB si no existe el fichero
+  ansible.builtin.shell: |
+    umask 077
+    openssl rand -base64 24 | tr -d '/+=' | cut -c1-24 > {{ mysql_app_password_file }}
+  args:
+    creates: "{{ mysql_app_password_file }}"
+  when: dsr_app_password is not defined
+  no_log: true
+
+- name: Leer la contraseña guardada en DSR-DB
+  ansible.builtin.slurp:
+    src: "{{ mysql_app_password_file }}"
+  register: fichero_pass
+  when: dsr_app_password is not defined
+  no_log: true
+
+- name: Contraseña de dsr_app desde el fichero
+  ansible.builtin.set_fact:
+    dsr_app_password: "{{ fichero_pass.content | b64decode | trim }}"
+  when: dsr_app_password is not defined
+  no_log: true
+
+# --- Base de datos, usuario y tabla ---
+- name: Base de datos {{ mysql_database }}
+  community.mysql.mysql_db:
+    name: "{{ mysql_database }}"
+    encoding: utf8mb4
+    collation: utf8mb4_0900_ai_ci
+    state: present
+    login_unix_socket: /var/run/mysqld/mysqld.sock
+
+- name: Usuario {{ mysql_user }} solo desde DSR-WEB
+  community.mysql.mysql_user:
+    name: "{{ mysql_user }}"
+    host: "{{ mysql_app_host }}"
+    password: "{{ dsr_app_password }}"
+    update_password: on_create
+    priv: "{{ mysql_database }}.*:{{ mysql_app_privilegios }}"
+    state: present
+    login_unix_socket: /var/run/mysqld/mysqld.sock
+  no_log: true
+
+- name: Tabla contactos (formulario del portal)
+  community.mysql.mysql_query:
+    login_db: "{{ mysql_database }}"
+    login_unix_socket: /var/run/mysqld/mysqld.sock
+    query: >-
+      CREATE TABLE IF NOT EXISTS contactos (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        nombre VARCHAR(100) NOT NULL,
+        email VARCHAR(150) NOT NULL,
+        mensaje TEXT,
+        creado TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+  # CREATE TABLE IF NOT EXISTS no cambia nada si la tabla ya existe
+  changed_when: false

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Día 18 - DSR-WEB (nodo gestionado): usuario ansible con clave SSH y sudo
+# Día 18 - nodo gestionado (DSR-WEB; en el Día 20 también DSR-DB): usuario ansible con clave SSH y sudo
 # Se ejecuta como root en DSR-WEB, después de dia18_mgmt.sh (que deja /tmp/ansible.pub).
 set -euo pipefail
 

@@ -1,0 +1,6 @@
+---
+# Rol servicios_web - DSR-WEB (Apache 2.4, portal, Docker y Docker Compose)
+apache_server_name: "www.dsr.lan"
+apache_document_root: "/var/www/dsr"
+docker_compose_dir: "/opt/dsr"
+debian_codename: "trixie"

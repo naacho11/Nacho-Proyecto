@@ -1,0 +1,22 @@
+---
+# Día 20 - Roles de servicio: web (DMZ) y base de datos (Datos)
+# Uso (como ansible en DSR-MGMT, desde la raíz del repositorio):
+#   ansible-playbook playbooks/servicios.yml --limit web
+#   ansible-playbook playbooks/servicios.yml --limit datos
+
+- name: Servidor web (DMZ - VLAN 20)
+  hosts: web
+  become: true
+  vars_files:
+    - ../variables/general.yml
+  roles:
+    - servicios_web
+
+- name: Servidor de base de datos (Datos - VLAN 40)
+  hosts: datos
+  become: true
+  vars_files:
+    - ../variables/general.yml
+    - ../variables/vault.yml
+  roles:
+    - base_datos

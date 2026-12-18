@@ -1,0 +1,130 @@
+---
+# Rol servicios_web: automatiza lo hecho a mano en los Días 13, 16 y 17
+
+# --- Apache y portal (Día 13) ---
+- name: Apache 2.4
+  ansible.builtin.apt:
+    name: apache2
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Carpeta del portal
+  ansible.builtin.file:
+    path: "{{ apache_document_root }}"
+    state: directory
+    owner: root
+    group: www-data
+    mode: "0755"
+
+- name: Portal de DSR
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../web/index.html"
+    dest: "{{ apache_document_root }}/index.html"
+    owner: root
+    group: www-data
+    mode: "0644"
+
+- name: VirtualHost del portal (plantillas/apache_dsr.conf.j2)
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../plantillas/apache_dsr.conf.j2"
+    dest: /etc/apache2/sites-available/dsr.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Recargar Apache
+
+- name: Ocultar la versión de Apache
+  ansible.builtin.lineinfile:
+    path: /etc/apache2/conf-available/security.conf
+    regexp: "^{{ item.clave }} "
+    line: "{{ item.clave }} {{ item.valor }}"
+  loop:
+    - { clave: ServerTokens, valor: Prod }
+    - { clave: ServerSignature, valor: "Off" }
+  notify: Recargar Apache
+
+- name: Módulo headers
+  community.general.apache2_module:
+    name: headers
+    state: present
+  notify: Recargar Apache
+
+- name: Activar el sitio dsr
+  ansible.builtin.command: a2ensite dsr
+  args:
+    creates: /etc/apache2/sites-enabled/dsr.conf
+  notify: Recargar Apache
+
+- name: Desactivar el sitio por defecto
+  ansible.builtin.command: a2dissite 000-default
+  args:
+    removes: /etc/apache2/sites-enabled/000-default.conf
+  notify: Recargar Apache
+
+- name: Apache arrancado y activo al inicio
+  ansible.builtin.systemd:
+    name: apache2
+    state: started
+    enabled: true
+
+# --- Docker (Día 16) ---
+- name: Carpeta de claves de APT
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Clave del repositorio de Docker
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/debian/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    mode: "0644"
+
+- name: Repositorio oficial de Docker
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/docker.list
+    mode: "0644"
+    content: "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian {{ debian_codename }} stable\n"
+  register: repo_docker
+
+- name: Docker Engine, CLI, containerd y plugins
+  ansible.builtin.apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+    state: present
+    update_cache: "{{ repo_docker.changed }}"
+
+- name: Docker arrancado y activo al inicio
+  ansible.builtin.systemd:
+    name: docker
+    state: started
+    enabled: true
+
+# --- Servicios con Docker Compose (Día 17) ---
+- name: Carpeta de Docker Compose
+  ansible.builtin.file:
+    path: "{{ docker_compose_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: docker-compose.yml
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../docker/web/docker-compose.yml"
+    dest: "{{ docker_compose_dir }}/docker-compose.yml"
+    owner: root
+    group: root
+    mode: "0640"
+
+- name: Levantar los servicios (docker compose up -d)
+  ansible.builtin.command: docker compose up -d
+  args:
+    chdir: "{{ docker_compose_dir }}"
+  register: compose_up
+  changed_when: compose_up.stderr is search('Started|Recreated|Created|Pulled')

@@ -1,0 +1,5 @@
+---
+- name: Reiniciar MySQL
+  ansible.builtin.systemd:
+    name: mysql
+    state: restarted

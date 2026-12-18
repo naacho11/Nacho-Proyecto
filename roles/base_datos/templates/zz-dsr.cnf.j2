@@ -1,0 +1,5 @@
+# DataSafe Recovery: MySQL solo escucha en la VLAN 40 (Datos)
+# Gestionado por Ansible (rol base_datos)
+[mysqld]
+bind-address = {{ mysql_bind_address }}
+mysqlx = OFF
