@@ -1829,6 +1829,10 @@ Espera a que la red esté lista y, si aun así falla, lo reintenta cada 5 s sin
 rendirse. Se aplica en DSR-MGMT y DSR-DB (en DSR-WEB va en Docker con
 `restart: unless-stopped`).
 
+**Prueba de reinicio:** tras `systemctl reboot` de DSR-MGMT, node_exporter
+queda `active` con `NRestarts=0` (arrancó a la primera, a las 18:53:55) y
+Prometheus marca `up=1` para dsr-mgmt y dsr-db. Ya no aparece el `[FAILED]`.
+
 ### Revisión — copias por cron
 
 En DSR-WEB no existía `/var/log/dsr-backup.log`. No era un fallo:
@@ -1858,3 +1862,7 @@ se puede volver a aplicar sin cambios.
 - [ ] `dia26_comprobaciones.png` — salida de `dia26_comprobaciones.sh` (node_exporter y SSH).
 - [ ] `dia26_ssh_allowusers.png` — `not allowed because not listed in AllowUsers`.
 - [ ] `dia26_site_idempotente.png` — PLAY RECAP de `site.yml` con `changed=0`.
+- [ ] `dia26_reinicio_mgmt.png` — node_exporter `active`, `NRestarts=0` y `up` tras reiniciar DSR-MGMT.
+
+**Pendiente:** comprobar en `/var/log/dsr-backup.log` de DSR-DB que la copia
+del cron de las 19:15 termina con `borg rc=0` (con DSR-MGMT encendida).
