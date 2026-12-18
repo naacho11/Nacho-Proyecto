@@ -1316,3 +1316,70 @@ el aviso desaparece.
 - [ ] `dia20_ping_db.png` — `ansible datos -m ping`.
 - [ ] `dia20_base_datos.png` — PLAY RECAP de `servicios.yml --limit datos` con `changed=0`.
 - [ ] `dia20_puertos_db.png` — `ss -ltn` de DSR-DB.
+
+---
+
+## Día 21 — Prometheus y node_exporter
+
+**Fecha:** 18/12/2026 · **Lugar:** clase (ORI3)
+**Objetivo:** centralizar las métricas en DSR-MGMT con Prometheus y tener
+node_exporter en los tres servidores, todo desplegado con Ansible.
+**Máquinas encendidas:** DSR-FW y DSR-MGMT todo el día; DSR-DB al principio
+y DSR-WEB después (nunca más de tres a la vez).
+
+**1. Rol `monitorizacion`** (`roles/monitorizacion/`):
+
+| Bloque | Tareas |
+|---|---|
+| node_exporter | Paquete `prometheus-node-exporter` de Debian en DSR-MGMT y DSR-DB. En DSR-WEB no se instala: ya va en el contenedor de Docker Compose (Día 17) |
+| Escucha | `/etc/default/prometheus-node-exporter` con `--web.listen-address={{ ansible_host }}:9100`, para escuchar solo en la IP de la VLAN y no en todas |
+| Prometheus | Paquete `prometheus` solo en el grupo `gestion`; `prometheus.yml` desde plantilla, validado con `promtool check config` antes de copiarlo |
+| Opciones | `/etc/default/prometheus`: escucha en `127.0.0.1:9090` (no se publica) y retención de 15 días |
+| Handlers | Reiniciar node_exporter y recargar o reiniciar Prometheus |
+
+Los destinos están en `node_exporter_destinos` (variables por defecto del rol)
+con dos etiquetas por máquina, `servidor` y `vlan`, para poder filtrar luego
+en Grafana. Intervalo de recogida: 15 s.
+
+**2. Playbook `playbooks/monitorizacion.yml`:** `servidores` → rol
+`monitorizacion`.
+
+**3. Ejecución** (como `ansible` en DSR-MGMT):
+
+| Ejecución | Resultado |
+|---|---|
+| `ansible-playbook playbooks/monitorizacion.yml --limit gestion,datos` | `dsr-mgmt ok=11 changed=8`, `dsr-db ok=5 changed=3`, `failed=0` |
+| `ansible datos -b -m community.general.shutdown` | DSR-DB apagada desde Ansible para encender DSR-WEB |
+| `ansible-playbook playbooks/monitorizacion.yml --limit gestion,web` | `dsr-mgmt ok=8 changed=0`, `dsr-web ok=1 changed=0` (idempotente) |
+
+**Comprobación:** consulta a la API de Prometheus desde DSR-MGMT:
+
+```
+wget -qO- 'http://127.0.0.1:9090/api/v1/query?query=up'
+```
+
+| Destino | `up` |
+|---|---|
+| `dsr-mgmt` (10.10.10.10:9100) | 1 |
+| `dsr-db` (10.10.40.10:9100) | 1 con DSR-DB encendida; 0 al apagarla |
+| `dsr-web` (10.10.20.10:9100) | 0 con DSR-WEB apagada; 1 al encenderla |
+| `prometheus` (127.0.0.1:9090) | 1 |
+
+Al apagar una máquina, su `up` pasa a 0 y al encenderla vuelve a 1 sin tocar
+nada: ya sirve para detectar caídas. El tráfico al puerto 9100 pasa por las
+reglas de pfSense del Día 9 (GESTION → VLANs, puerto 9100) y por el
+`nftables` de cada servidor (Día 19).
+
+**Estado y pendiente:**
+
+- Prometheus solo escucha en local. Grafana (Día 22) irá en DSR-MGMT y lo
+  leerá desde `127.0.0.1:9090`.
+- La planificación ponía también DSR-FW: pfSense no se gestiona con Ansible.
+  Sus métricas se pueden añadir con el paquete `node_exporter` de pfSense
+  si da tiempo.
+- Pendiente: reglas de alerta (por ejemplo, `up == 0` durante 2 minutos).
+
+**Capturas:**
+- [ ] `dia21_playbook.png` — PLAY RECAP de `monitorizacion.yml`.
+- [ ] `dia21_up.png` — resultado de la consulta `up` con los cuatro destinos.
+- [ ] `dia21_idempotencia.png` — segunda ejecución con `changed=0`.
