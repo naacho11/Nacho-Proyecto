@@ -1,0 +1,6 @@
+---
+# Rol grafana - panel de monitorización en DSR-MGMT
+grafana_direccion: "127.0.0.1"   # solo local: se abre con el navegador de DSR-MGMT
+grafana_puerto: 3000
+grafana_prometheus_url: "http://127.0.0.1:{{ prometheus_puerto | default(9090) }}"
+grafana_dashboards_dir: /var/lib/grafana/dashboards/dsr

@@ -1,0 +1,13 @@
+# Gestionado por Ansible (rol grafana) - DataSafe Recovery
+apiVersion: 1
+
+datasources:
+  - name: Prometheus DSR
+    uid: prometheus-dsr
+    type: prometheus
+    access: proxy
+    url: {{ grafana_prometheus_url }}
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: "{{ prometheus_intervalo | default('15s') }}"

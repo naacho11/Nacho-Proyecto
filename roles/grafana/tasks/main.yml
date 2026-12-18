@@ -1,0 +1,92 @@
+---
+# Rol grafana (Día 22) - solo en el grupo gestion (DSR-MGMT)
+
+# --- Repositorio oficial de Grafana ---
+- name: Carpeta de claves de APT
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Clave del repositorio de Grafana
+  ansible.builtin.get_url:
+    url: https://apt.grafana.com/gpg.key
+    dest: /etc/apt/keyrings/grafana.asc
+    mode: "0644"
+
+- name: Repositorio oficial de Grafana
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/grafana.list
+    mode: "0644"
+    content: "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main\n"
+  register: repo_grafana
+
+- name: Grafana (paquete)
+  ansible.builtin.apt:
+    name: grafana
+    state: present
+    update_cache: "{{ repo_grafana.changed }}"
+
+# --- Configuración (grafana.ini) ---
+- name: Opciones de grafana.ini
+  community.general.ini_file:
+    path: /etc/grafana/grafana.ini
+    section: "{{ item.seccion }}"
+    option: "{{ item.opcion }}"
+    value: "{{ item.valor }}"
+    owner: root
+    group: grafana
+    mode: "0640"
+  loop:
+    - { seccion: server, opcion: http_addr, valor: "{{ grafana_direccion }}" }
+    - { seccion: server, opcion: http_port, valor: "{{ grafana_puerto }}" }
+    - { seccion: users, opcion: allow_sign_up, valor: "false" }
+    - { seccion: auth.anonymous, opcion: enabled, valor: "false" }
+    - { seccion: analytics, opcion: reporting_enabled, valor: "false" }
+    - { seccion: analytics, opcion: check_for_updates, valor: "false" }
+    - { seccion: analytics, opcion: check_for_plugin_updates, valor: "false" }
+  loop_control:
+    label: "[{{ item.seccion }}] {{ item.opcion }}"
+  notify: Reiniciar Grafana
+
+# --- Provisioning: origen de datos y panel ---
+- name: Origen de datos Prometheus
+  ansible.builtin.template:
+    src: datasource.yml.j2
+    dest: /etc/grafana/provisioning/datasources/dsr.yml
+    owner: root
+    group: grafana
+    mode: "0640"
+  notify: Reiniciar Grafana
+
+- name: Proveedor de paneles
+  ansible.builtin.template:
+    src: dashboards.yml.j2
+    dest: /etc/grafana/provisioning/dashboards/dsr.yml
+    owner: root
+    group: grafana
+    mode: "0640"
+  notify: Reiniciar Grafana
+
+- name: Carpeta de paneles
+  ansible.builtin.file:
+    path: "{{ grafana_dashboards_dir }}"
+    state: directory
+    owner: root
+    group: grafana
+    mode: "0755"
+
+- name: Panel "DSR - Servidores"
+  ansible.builtin.copy:
+    src: dsr-servidores.json
+    dest: "{{ grafana_dashboards_dir }}/dsr-servidores.json"
+    owner: root
+    group: grafana
+    mode: "0644"
+
+- name: Grafana arrancado
+  ansible.builtin.systemd:
+    name: grafana-server
+    state: started
+    enabled: true
+    daemon_reload: true

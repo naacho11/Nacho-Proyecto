@@ -1,0 +1,12 @@
+---
+# Día 22 - Grafana en DSR-MGMT con Prometheus como origen de datos
+# Uso (como ansible en DSR-MGMT, desde la raíz del repositorio):
+#   ansible-playbook playbooks/grafana.yml
+
+- name: Grafana
+  hosts: gestion
+  become: true
+  vars_files:
+    - ../variables/general.yml
+  roles:
+    - grafana
