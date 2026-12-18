@@ -1,0 +1,16 @@
+# DataSafe Recovery - servicios en contenedores de DSR-WEB
+# Se despliega en /opt/dsr/docker-compose.yml (Día 17)
+
+services:
+  node-exporter:
+    image: prom/node-exporter:latest
+    container_name: node-exporter
+    # Red y procesos del host para que las métricas sean las de DSR-WEB
+    network_mode: host
+    pid: host
+    command:
+      - "--path.rootfs=/host"
+      - "--web.listen-address=10.10.20.10:9100"
+    volumes:
+      - "/:/host:ro,rslave"
+    restart: unless-stopped
