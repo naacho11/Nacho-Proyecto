@@ -1,0 +1,26 @@
+#!/bin/bash
+# Gestionado por Ansible (rol backup) - {{ inventory_hostname }}
+# Copia de seguridad con BorgBackup hacia DSR-MGMT.
+set -euo pipefail
+
+. /etc/dsr-backup.env
+STAGING="{{ backup_staging }}"
+install -d -m 0700 "$STAGING"
+
+echo "== $(date '+%F %T') inicio de la copia de {{ inventory_hostname }}"
+{% if 'datos' in group_names %}
+
+# Volcado coherente de la base de datos (root entra por socket)
+mysqldump --single-transaction --routines --events --databases {{ mysql_database | default('dsr') }} > "$STAGING/mysql-{{ mysql_database | default('dsr') }}.sql"
+echo "Volcado de MySQL: $(du -h "$STAGING/mysql-{{ mysql_database | default('dsr') }}.sql" | cut -f1)"
+{% endif %}
+
+borg create --stats --compression {{ borg_compresion }} \
+  "::{hostname}-{now:%Y-%m-%d_%H%M}" \
+{% set grupo = 'datos' if 'datos' in group_names else 'web' %}
+{% for ruta in backup_rutas_por_grupo[grupo] %}
+  {{ ruta }} \
+{% endfor %}
+  "$STAGING"
+
+echo "== $(date '+%F %T') copia terminada"

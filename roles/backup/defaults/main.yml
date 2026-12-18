@@ -1,0 +1,28 @@
+---
+# Rol backup - BorgBackup: repositorio en DSR-MGMT, clientes DSR-WEB y DSR-DB
+borg_servidor: "{{ groups['gestion'][0] }}"
+borg_usuario: borg
+borg_home: /srv/backups
+borg_repos_dir: "{{ borg_repo_path | default('/srv/backups/borg') }}"
+borg_repo: "ssh://{{ borg_usuario }}@{{ borg_repo_host | default('10.10.10.10') }}{{ borg_repos_dir }}/{{ inventory_hostname }}"
+borg_cifrado: repokey-blake2
+borg_compresion: "zstd,6"
+
+# Clave SSH y frase de paso en cada cliente (solo root)
+borg_clave_ssh: /root/.ssh/id_borg
+borg_fichero_frase: /root/.borg-passphrase
+# Si vault_borg_passphrase sigue en "CAMBIAR", la frase se genera en el nodo
+# de control (DSR-MGMT, usuario ansible) y se guarda fuera del repositorio Git
+borg_secretos_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/.dsr-secretos"
+
+# Carpeta local donde se dejan los volcados antes de la copia
+backup_staging: /var/backups/dsr
+
+# Qué copia cada servidor
+backup_rutas_por_grupo:
+  datos:
+    - /etc
+  web:
+    - /etc
+    - /var/www/dsr
+    - /opt/dsr

@@ -1,0 +1,124 @@
+---
+# Rol backup (Día 23) - BorgBackup
+
+- name: BorgBackup instalado
+  ansible.builtin.apt:
+    name: borgbackup
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# ---------- Servidor de copias: DSR-MGMT ----------
+- name: Usuario borg (solo recibe copias)
+  ansible.builtin.user:
+    name: "{{ borg_usuario }}"
+    home: "{{ borg_home }}"
+    shell: /bin/bash
+    system: true
+    create_home: true
+    password_lock: true
+  when: "'gestion' in group_names"
+
+- name: Carpeta de los repositorios
+  ansible.builtin.file:
+    path: "{{ borg_repos_dir }}"
+    state: directory
+    owner: "{{ borg_usuario }}"
+    group: "{{ borg_usuario }}"
+    mode: "0700"
+  when: "'gestion' in group_names"
+
+- name: Carpeta .ssh del usuario borg
+  ansible.builtin.file:
+    path: "{{ borg_home }}/.ssh"
+    state: directory
+    owner: "{{ borg_usuario }}"
+    group: "{{ borg_usuario }}"
+    mode: "0700"
+  when: "'gestion' in group_names"
+
+# ---------- Clientes: DSR-WEB y DSR-DB ----------
+- name: Carpeta .ssh de root
+  ansible.builtin.file:
+    path: /root/.ssh
+    state: directory
+    mode: "0700"
+  when: "'gestion' not in group_names"
+
+- name: Clave SSH para las copias
+  community.crypto.openssh_keypair:
+    path: "{{ borg_clave_ssh }}"
+    type: ed25519
+    comment: "borg-{{ inventory_hostname }}"
+  register: clave_borg
+  when: "'gestion' not in group_names"
+
+- name: Clave autorizada en DSR-MGMT (solo borg serve, solo su repositorio, solo añadir)
+  ansible.posix.authorized_key:
+    user: "{{ borg_usuario }}"
+    key: "{{ clave_borg.public_key }} borg-{{ inventory_hostname }}"
+    key_options: 'command="borg serve --restrict-to-path {{ borg_repos_dir }}/{{ inventory_hostname }} --append-only",restrict'
+  delegate_to: "{{ borg_servidor }}"
+  when: "'gestion' not in group_names"
+
+- name: Huella SSH de DSR-MGMT
+  ansible.builtin.slurp:
+    src: /etc/ssh/ssh_host_ed25519_key.pub
+  register: huella_mgmt
+  delegate_to: "{{ borg_servidor }}"
+  run_once: true
+
+- name: DSR-MGMT en known_hosts de root
+  ansible.builtin.known_hosts:
+    path: /root/.ssh/known_hosts
+    name: "{{ borg_repo_host | default('10.10.10.10') }}"
+    key: "{{ borg_repo_host | default('10.10.10.10') }} {{ (huella_mgmt.content | b64decode).split()[0:2] | join(' ') }}"
+  when: "'gestion' not in group_names"
+
+- name: Frase de paso del repositorio
+  ansible.builtin.copy:
+    dest: "{{ borg_fichero_frase }}"
+    content: >-
+      {{ vault_borg_passphrase
+         if (vault_borg_passphrase is defined and vault_borg_passphrase != 'CAMBIAR')
+         else lookup('ansible.builtin.password',
+                     borg_secretos_dir ~ '/borg-' ~ inventory_hostname,
+                     length=40, chars=['ascii_letters', 'digits']) }}
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  when: "'gestion' not in group_names"
+
+- name: Variables de Borg (/etc/dsr-backup.env)
+  ansible.builtin.template:
+    src: dsr-backup.env.j2
+    dest: /etc/dsr-backup.env
+    owner: root
+    group: root
+    mode: "0600"
+  when: "'gestion' not in group_names"
+
+- name: Script de copia (/usr/local/sbin/dsr-backup.sh)
+  ansible.builtin.template:
+    src: dsr-backup.sh.j2
+    dest: /usr/local/sbin/dsr-backup.sh
+    owner: root
+    group: root
+    mode: "0750"
+  when: "'gestion' not in group_names"
+
+- name: Repositorio cifrado creado (borg init)
+  ansible.builtin.shell: |
+    set -o pipefail
+    . /etc/dsr-backup.env
+    if borg info > /dev/null 2>&1; then
+      echo EXISTE
+    else
+      borg init --encryption={{ borg_cifrado }} && echo CREADO
+    fi
+  args:
+    executable: /bin/bash
+  register: borg_init
+  changed_when: "'CREADO' in borg_init.stdout"
+  when: "'gestion' not in group_names"
