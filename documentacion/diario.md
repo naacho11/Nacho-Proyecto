@@ -955,3 +955,59 @@ md5sum d15.sh && bash d15.sh
 - [ ] `dia15_mysql_grants.png` — salida del script con el usuario, los permisos y la tabla.
 - [ ] `dia15_red_vlan40.png` — `ip -br a` con `enp0s3.40` y `ss` con el 3306.
 - [ ] `dia15_pruebas_desde_web.png` — `nc` desde DSR-WEB: 3306 sí, 22 y 33060 no.
+
+---
+
+## Día 16 — Docker Engine en DSR-WEB
+
+**Fecha:** 18/12/2026 · **Lugar:** clase (ORI3)
+**Objetivo:** instalar Docker Engine y Docker Compose en DSR-WEB para
+desplegar servicios en contenedores (Día 17).
+**Máquinas encendidas:** DSR-FW y DSR-WEB.
+
+**1. Script del día.** Los pasos están en `scripts/dia16_docker_web.sh`. Se
+descarga desde GitHub, se comprueba con `md5sum` y se ejecuta como root:
+
+```bash
+wget -q -O d16.sh https://raw.githubusercontent.com/naacho11/Nacho-Proyecto/dia16-docker/scripts/dia16_docker_web.sh
+md5sum d16.sh && bash d16.sh
+```
+
+| Paso | Detalle |
+|---|---|
+| Limpieza | Se quitan, si existen, los paquetes de Debian que chocan con Docker (`docker.io`, `podman-docker`, `containerd`, `runc`…) |
+| Repositorio | Repositorio oficial de Docker para Debian 13: `https://download.docker.com/linux/debian trixie stable`, firmado con `/etc/apt/keyrings/docker.asc` |
+| Paquetes | `docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-buildx-plugin`, `docker-compose-plugin` |
+| Servicio | `systemctl enable --now docker` (arranca con el sistema) |
+
+La descarga desde `download.docker.com` (HTTPS) funciona desde la DMZ gracias
+a la regla "internet 80 443" del Día 9.
+
+**Comprobación:**
+
+| Prueba | Resultado |
+|---|---|
+| `docker version` | Cliente 29.10.2 / Servidor 29.10.2 |
+| `docker compose version` | Docker Compose v5.8.1 |
+| `systemctl is-active docker` | `active` |
+| `docker run --rm hello-world` | Descarga la imagen de Docker Hub y muestra "Hello from Docker!" |
+| `ip -br a` | Aparece `docker0` con `172.17.0.1/16`; `enp0s3.20` sigue con `10.10.20.10/24` |
+| `curl -sI http://10.10.20.10/` | `HTTP/1.1 200 OK`: Apache sigue funcionando |
+
+**Notas:**
+
+- La red interna de Docker (`172.17.0.0/16`) no se solapa con las VLAN del
+  proyecto (`10.10.x.0/24`).
+- Docker añade sus propias reglas de iptables/nftables en DSR-WEB. El control
+  de tráfico entre VLAN sigue en pfSense.
+- No se ha añadido `nacho` al grupo `docker` (equivale a dar root): Docker se
+  usa como root o, más adelante, desde Ansible.
+
+**Estado y pendiente:**
+
+- Día 17: servicios con Docker Compose.
+
+**Capturas:**
+- [ ] `dia16_docker_repo.png` — `apt-get update` leyendo `download.docker.com ... trixie`.
+- [ ] `dia16_docker_version.png` — versiones de Docker y Docker Compose.
+- [ ] `dia16_hello_world.png` — salida de `docker run hello-world` y `ip -br a` con `docker0`.
