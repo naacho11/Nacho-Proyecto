@@ -32,6 +32,16 @@
     mode: "0644"
   notify: Comprobar y reiniciar SSH
 
+- name: DSR-MGMT acepta desde los servidores solo al usuario borg
+  ansible.builtin.template:
+    src: sshd_dsr_borg.conf.j2
+    dest: /etc/ssh/sshd_config.d/90-dsr-borg.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: "'gestion' in group_names"
+  notify: Comprobar y reiniciar SSH
+
 - name: Parámetros de red del núcleo (sysctl)
   ansible.posix.sysctl:
     name: "{{ item.nombre }}"

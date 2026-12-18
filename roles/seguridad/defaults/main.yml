@@ -2,9 +2,15 @@
 # Rol seguridad - valores por defecto
 zona_horaria: "Europe/Madrid"
 
-# Se deja la contraseña activa en SSH mientras haya que copiar claves a
-# máquinas nuevas (DSR-DB). Pasar a false cuando todas usen solo claves.
-ssh_password_authentication: true
+# Día 26: los tres servidores ya usan solo claves, así que SSH deja de
+# aceptar contraseñas (antes estaba en true para copiar las claves).
+ssh_password_authentication: false
+
+# Día 26: en DSR-MGMT, desde DSR-WEB y DSR-DB solo puede entrar el usuario
+# borg (copias). Cualquier otro usuario se rechaza aunque tenga clave.
+ssh_ips_solo_borg:
+  - "{{ ip_web | default('10.10.20.10') }}"
+  - "{{ ip_db | default('10.10.40.10') }}"
 
 paquetes_seguridad:
   - unattended-upgrades

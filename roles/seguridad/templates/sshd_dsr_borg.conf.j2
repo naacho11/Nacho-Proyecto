@@ -1,0 +1,7 @@
+# Gestionado por Ansible (rol seguridad) - Día 26
+# DSR-WEB y DSR-DB necesitan llegar al puerto 22 de DSR-MGMT para las copias
+# (BorgBackup). Desde esas IP solo se admite el usuario borg, cuya clave solo
+# permite "borg serve". Así, un servidor comprometido no puede entrar en
+# DSR-MGMT con otro usuario.
+Match Address {{ ssh_ips_solo_borg | join(',') }}
+    AllowUsers {{ borg_usuario | default('borg') }}
