@@ -1,0 +1,15 @@
+---
+- name: Reiniciar node_exporter
+  ansible.builtin.systemd:
+    name: prometheus-node-exporter
+    state: restarted
+
+- name: Recargar Prometheus
+  ansible.builtin.systemd:
+    name: prometheus
+    state: reloaded
+
+- name: Reiniciar Prometheus
+  ansible.builtin.systemd:
+    name: prometheus
+    state: restarted

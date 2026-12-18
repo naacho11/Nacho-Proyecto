@@ -1,0 +1,12 @@
+---
+# Rol monitorizacion - Prometheus en DSR-MGMT y node_exporter en los servidores
+prometheus_puerto: 9090
+node_exporter_puerto: 9100
+prometheus_intervalo: "15s"
+prometheus_retencion: "15d"
+
+# Destinos de node_exporter (DSR-WEB lo ejecuta en Docker desde el Día 17)
+node_exporter_destinos:
+  - { nombre: dsr-mgmt, ip: "10.10.10.10", vlan: gestion }
+  - { nombre: dsr-web, ip: "10.10.20.10", vlan: dmz }
+  - { nombre: dsr-db, ip: "10.10.40.10", vlan: datos }

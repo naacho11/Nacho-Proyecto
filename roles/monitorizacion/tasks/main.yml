@@ -1,0 +1,68 @@
+---
+# Rol monitorizacion
+
+# --- node_exporter como paquete en DSR-MGMT y DSR-DB ---
+# (en DSR-WEB va en un contenedor, rol servicios_web)
+- name: node_exporter (paquete de Debian)
+  ansible.builtin.apt:
+    name: prometheus-node-exporter
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: "'web' not in group_names"
+
+- name: node_exporter escucha solo en la IP de su VLAN
+  ansible.builtin.copy:
+    dest: /etc/default/prometheus-node-exporter
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Gestionado por Ansible (rol monitorizacion)
+      ARGS="--web.listen-address={{ ansible_host }}:{{ node_exporter_puerto }}"
+  when: "'web' not in group_names"
+  notify: Reiniciar node_exporter
+
+- name: node_exporter arrancado
+  ansible.builtin.systemd:
+    name: prometheus-node-exporter
+    state: started
+    enabled: true
+  when: "'web' not in group_names"
+
+# --- Prometheus en DSR-MGMT ---
+- name: Prometheus (paquete de Debian)
+  ansible.builtin.apt:
+    name: prometheus
+    state: present
+  when: "'gestion' in group_names"
+
+- name: Configuración de Prometheus
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: /etc/prometheus/prometheus.yml
+    owner: root
+    group: root
+    mode: "0644"
+    validate: promtool check config %s
+  when: "'gestion' in group_names"
+  notify: Recargar Prometheus
+
+- name: Opciones de Prometheus (escucha local y retención)
+  ansible.builtin.copy:
+    dest: /etc/default/prometheus
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Gestionado por Ansible (rol monitorizacion)
+      ARGS="--web.listen-address=127.0.0.1:{{ prometheus_puerto }} --storage.tsdb.retention.time={{ prometheus_retencion }}"
+  when: "'gestion' in group_names"
+  notify: Reiniciar Prometheus
+
+- name: Prometheus arrancado
+  ansible.builtin.systemd:
+    name: prometheus
+    state: started
+    enabled: true
+  when: "'gestion' in group_names"

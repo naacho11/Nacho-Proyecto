@@ -1,0 +1,12 @@
+---
+# Día 21 - Prometheus (DSR-MGMT) y node_exporter
+# Uso (como ansible en DSR-MGMT, desde la raíz del repositorio):
+#   ansible-playbook playbooks/monitorizacion.yml
+
+- name: Monitorización
+  hosts: servidores
+  become: true
+  vars_files:
+    - ../variables/general.yml
+  roles:
+    - monitorizacion
