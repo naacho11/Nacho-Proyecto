@@ -1552,3 +1552,92 @@ DSR-MGMT (acceso local) sí se podrán borrar copias antiguas con `borg prune`.
 - [ ] `dia23_repositorio.png` — `ls` del repositorio y `borg list`.
 - [ ] `dia23_restriccion_ssh.png` — intento de `ssh … id` rechazado (ayuda de Borg).
 - [ ] `dia23_idempotencia.png` — segunda ejecución con `changed=0`.
+
+---
+
+## Día 24 — Scripts Bash, cron y prueba de restauración
+
+**Fecha:** 18/12/2026 · **Lugar:** clase (ORI3)
+**Objetivo:** automatizar las copias de BorgBackup (cron, registro y poda) y
+demostrar que se pueden restaurar.
+**Máquinas encendidas:** DSR-FW, DSR-MGMT y DSR-DB.
+
+**1. Programación**
+
+Las máquinas virtuales solo están encendidas en clase, así que una copia de
+madrugada no se haría nunca. Por eso la copia se hace **cada hora**. Gracias a
+la deduplicación, una copia sin cambios apenas ocupa espacio.
+
+| Dónde | Usuario | Cuándo | Qué |
+|---|---|---|---|
+| DSR-DB (y DSR-WEB) | root | Minuto 15 de cada hora | `/usr/local/sbin/dsr-backup.sh >> /var/log/dsr-backup.log 2>&1` |
+| DSR-MGMT | borg | Minuto 45 de cada hora | `/usr/local/sbin/dsr-borg-prune.sh >> /var/log/dsr-borg-prune.log 2>&1` |
+
+Los dos registros rotan cada semana con logrotate (4 semanas comprimidas).
+
+**2. Cambios en el rol `backup`**
+
+| Cambio | Detalle |
+|---|---|
+| Paquetes | `cron` y `logrotate`, además de `borgbackup` |
+| `dsr-backup.sh` | Distingue los códigos de Borg: 0 = correcto, 1 = aviso (copia válida), 2 o más = error (el script sale con error) |
+| Cron | Módulo `ansible.builtin.cron` (entradas `#Ansible: dsr-backup` y `#Ansible: dsr-borg-prune`) |
+| Poda | Script `dsr-borg-prune.sh` en DSR-MGMT: recorre `/srv/backups/borg/*` y ejecuta `borg prune` + `borg compact` en local como usuario `borg` |
+| Frases para la poda | `/srv/backups/.frases/<servidor>` (dueño `borg`, 600): la poda necesita la frase porque el repositorio está cifrado |
+
+**Retención:** `--keep-hourly 24 --keep-daily 7 --keep-weekly 4 --keep-monthly 6`.
+
+**¿Por qué la poda se hace en DSR-MGMT?** Los clientes solo pueden añadir
+copias (`borg serve --append-only`, Día 23), así que no pueden borrar las
+antiguas. Así un DSR-DB comprometido no puede destruir el historial.
+
+**3. Prueba de restauración** (`scripts/dia24_prueba_restauracion.sh`)
+
+Se lanza desde DSR-MGMT con
+`ansible datos -b -m script -a scripts/dia24_prueba_restauracion.sh`:
+
+| Paso | Resultado |
+|---|---|
+| 1. Insertar un registro de prueba en `dsr.contactos` | En la base de datos: 1 |
+| 2. Copia con `dsr-backup.sh` | Copia `dsr-db-2026-12-18_1641` (borg rc=0) |
+| 3. Simular la pérdida: borrar el registro | En la base de datos: 0 |
+| 4. `borg extract` del volcado y de `etc/hostname`, e importar el volcado en MySQL | `mysql-dsr.sql` (2,4 kB) restaurado en `/var/tmp/dsr-restauracion` |
+| 5. Comprobación | En la base de datos: 1 → **RESTAURACION_OK**; `/etc/hostname` idéntico al original; `borg check --archives-only --last 1` correcto |
+| 6. Limpieza | Registro de prueba y archivos temporales eliminados |
+
+**4. Prueba de la poda** (en DSR-MGMT): `su borg -c /usr/local/sbin/dsr-borg-prune.sh`
+
+```
+== 2026-12-18 16:43:16 poda de dsr-db
+Keeping archive (rule: hourly #1):        dsr-db-2026-12-18_1641
+Keeping archive (rule: hourly[oldest] #2): dsr-db-2026-12-18_1633
+== 2026-12-18 16:43:17 poda terminada (estado=0)
+```
+
+Se conservan las dos copias porque están dentro de la regla de 24 por hora.
+
+**5. Ejecución del playbook** (`backup.yml --limit gestion,datos`)
+
+| Ejecución | Resultado |
+|---|---|
+| Primera | `dsr-db ok=12 changed=3`, `dsr-mgmt ok=12 changed=6`, `failed=0` |
+| Segunda | `changed=0` en las dos (idempotente) |
+
+`crontab -l` muestra las dos tareas: la de `borg` en DSR-MGMT y la de `root`
+en DSR-DB.
+
+**Estado y pendiente:**
+
+- Las copias de DSR-DB ya funcionan solas mientras la máquina esté encendida.
+- Al encender DSR-WEB: `ansible-playbook playbooks/backup.yml --limit gestion,web`
+  (crea su repositorio y su cron).
+- Comprobar en la siguiente clase que `/var/log/dsr-backup.log` tiene copias
+  hechas por cron.
+- Copia fuera de DSR-MGMT (regla 3-2-1): por ejemplo, sincronizar
+  `/srv/backups/borg` con el disco externo. Queda como mejora.
+
+**Capturas:**
+- [ ] `dia24_playbook.png` — PLAY RECAP de `backup.yml`.
+- [ ] `dia24_restauracion.png` — salida de la prueba de restauración (`RESTAURACION_OK`).
+- [ ] `dia24_poda_cron.png` — poda y `crontab -l` de las dos máquinas.
+- [ ] `dia24_idempotencia.png` — segunda ejecución con `changed=0`.
