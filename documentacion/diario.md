@@ -1454,3 +1454,101 @@ escuchar en el puerto 3000 porque crea su base de datos interna
 - [ ] `dia22_health.png` — `api/health` y `ss -ltnp` del puerto 3000.
 - [ ] `dia22_panel.png` — panel DSR - Servidores (estado, CPU y RAM).
 - [ ] `dia22_panel_disco_red.png` — parte inferior (disco y red).
+
+---
+
+## Día 23 — BorgBackup: repositorio y primera copia
+
+**Fecha:** 18/12/2026 · **Lugar:** clase (ORI3)
+**Objetivo:** montar el repositorio de copias en DSR-MGMT, preparar DSR-DB
+como cliente y hacer la primera copia (configuración y volcado de MySQL),
+todo con Ansible.
+**Máquinas encendidas:** DSR-FW, DSR-MGMT y DSR-DB (DSR-WEB apagada con
+`ansible web -b -m community.general.shutdown`).
+
+**1. Diseño**
+
+```text
+DSR-DB (root) ──SSH, clave id_borg──► borg@DSR-MGMT ──► /srv/backups/borg/dsr-db
+                (solo "borg serve", solo su carpeta, solo añadir)
+```
+
+- **Cifrado:** `repokey-blake2`. La clave va dentro del repositorio, protegida
+  con una frase de paso que solo conoce el cliente.
+- **Compresión y deduplicación:** `zstd,6`. Cada copia nueva solo guarda lo
+  que ha cambiado.
+- **Solo añadir (append-only):** la clave SSH de DSR-DB lleva
+  `command="borg serve --restrict-to-path /srv/backups/borg/dsr-db --append-only",restrict`.
+  Si un atacante o un ransomware entrara en DSR-DB, podría añadir copias pero
+  no borrar las antiguas, ni abrir una consola en DSR-MGMT, ni leer los
+  repositorios de otros servidores.
+- **Usuario `borg` en DSR-MGMT:** sin contraseña (cuenta bloqueada) y dueño
+  de `/srv/backups/borg` (permisos 700).
+- El puerto 22 de DSR-DB/DSR-WEB → DSR-MGMT ya estaba permitido en pfSense
+  (Día 9) y en `nftables` (Día 19).
+
+**2. Rol `backup`** (`roles/backup/`):
+
+| Dónde | Tareas |
+|---|---|
+| Todos | Paquete `borgbackup` |
+| DSR-MGMT | Usuario `borg` (home `/srv/backups`), carpeta `/srv/backups/borg` y `.ssh` |
+| Clientes | Clave `ed25519` en `/root/.ssh/id_borg` (`community.crypto.openssh_keypair`) |
+| Clientes → DSR-MGMT | Clave autorizada al usuario `borg` con las restricciones de arriba (`delegate_to`) |
+| Clientes | Huella SSH de DSR-MGMT en `known_hosts` de root (leída de `/etc/ssh/ssh_host_ed25519_key.pub`) |
+| Clientes | Frase de paso en `/root/.borg-passphrase` (600, `no_log`) |
+| Clientes | `/etc/dsr-backup.env` (600) con `BORG_REPO`, `BORG_RSH` y `BORG_PASSCOMMAND` |
+| Clientes | Script `/usr/local/sbin/dsr-backup.sh` |
+| Clientes | `borg init --encryption=repokey-blake2` solo si el repositorio no existe |
+
+**Frase de paso:** si `vault_borg_passphrase` sigue en `CAMBIAR`, Ansible la
+genera con `lookup('password')` y la guarda en el nodo de control, en
+`/home/ansible/.dsr-secretos/borg-<servidor>` (fuera del repositorio Git).
+Sin esa frase las copias no se pueden leer, así que también hay que guardarla
+fuera de las máquinas virtuales.
+
+**3. Script `dsr-backup.sh`** (generado desde plantilla según el grupo):
+
+| Servidor | Qué copia |
+|---|---|
+| DSR-DB | `mysqldump --single-transaction --routines --events --databases dsr` → `/var/backups/dsr/mysql-dsr.sql`, más `/etc` |
+| DSR-WEB (preparado) | `/etc`, `/var/www/dsr` y `/opt/dsr` |
+
+Cada copia se llama `<servidor>-AAAA-MM-DD_HHMM`. `mysqldump` entra como root
+por el socket, así que no hace falta guardar la contraseña de root de MySQL.
+
+**4. Ejecución** (como `ansible` en DSR-MGMT):
+
+| Ejecución | Resultado |
+|---|---|
+| `ansible-playbook playbooks/backup.yml --limit gestion,datos` | `dsr-db ok=10 changed=8`, `dsr-mgmt ok=6 changed=4`, `failed=0`; repositorio creado |
+| `ansible datos -b -a /usr/local/sbin/dsr-backup.sh` | Primera copia `dsr-db-2026-12-18_1633`: 614 archivos, 2,01 MB → 615 kB tras comprimir y deduplicar, en 3 s |
+| Segunda ejecución del playbook | `changed=0` en las dos (idempotente) |
+
+**Comprobación:**
+
+| Prueba | Resultado |
+|---|---|
+| `ls /srv/backups/borg/dsr-db` (DSR-MGMT) | `config data hints index integrity nonce README transactions`: repositorio Borg |
+| `borg list` desde DSR-DB | Aparece `dsr-db-2026-12-18_1633` |
+| `ssh -i /root/.ssh/id_borg -l borg 10.10.10.10 id` desde DSR-DB | No ejecuta `id`: el servidor fuerza `borg serve` y responde con la ayuda de Borg. La clave no sirve para entrar en DSR-MGMT |
+
+En `config` aparece `append_only = 0`: es normal. El modo solo-añadir lo
+impone `borg serve --append-only` en la clave de cada cliente; desde
+DSR-MGMT (acceso local) sí se podrán borrar copias antiguas con `borg prune`.
+
+**Estado y pendiente (Día 24):**
+
+- Programar `dsr-backup.sh` con cron.
+- Poda de copias antiguas (`borg prune` + `borg compact`) desde DSR-MGMT.
+- Prueba de restauración de un archivo y del volcado de MySQL.
+- Aplicar el rol a DSR-WEB cuando esté encendida.
+- Guardar la frase de paso de `dsr-db` fuera de las máquinas (o pasarla a
+  `vault.yml` cifrado).
+
+**Capturas:**
+- [ ] `dia23_playbook.png` — PLAY RECAP de `backup.yml` (primera ejecución).
+- [ ] `dia23_primera_copia.png` — salida de `dsr-backup.sh` con las estadísticas de Borg.
+- [ ] `dia23_repositorio.png` — `ls` del repositorio y `borg list`.
+- [ ] `dia23_restriccion_ssh.png` — intento de `ssh … id` rechazado (ayuda de Borg).
+- [ ] `dia23_idempotencia.png` — segunda ejecución con `changed=0`.
