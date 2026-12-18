@@ -1141,3 +1141,100 @@ funcionando.
 - [ ] `dia18_inventario.png` — `ansible-inventory --graph`.
 - [ ] `dia18_ping.png` — `ansible all -m ping` con mgmt y web en verde.
 - [ ] `dia18_become.png` — `ansible web -b -m command -a id` con `uid=0(root)`.
+
+---
+
+## Día 19 — Ansible: roles `seguridad` y `firewall`
+
+**Fecha:** 18/12/2026 · **Lugar:** clase (ORI3)
+**Objetivo:** escribir los primeros roles de Ansible (endurecimiento básico y
+firewall local con nftables) y aplicarlos a DSR-MGMT y DSR-WEB.
+**Máquinas encendidas:** DSR-FW, DSR-MGMT y DSR-WEB.
+
+**0. Problema previo: DSR-MGMT salía por la LAN.** Antes de crear el
+firewall se comprobó por dónde sale DSR-MGMT hacia los servidores:
+
+```text
+$ ip route get 10.10.20.10
+10.10.20.10 via 192.168.1.1 dev enp0s3 src 192.168.1.100
+```
+
+Salía por la LAN provisional (ruta por defecto con métrica 100), así que las
+reglas de GESTION del Día 9 no se estaban usando y un firewall que solo
+admita SSH desde `10.10.10.0/24` habría dejado a Ansible fuera. Se añade una
+ruta estática a la conexión `vlan10`:
+
+```bash
+nmcli con mod vlan10 ipv4.routes "10.10.0.0/16 10.10.10.1"
+nmcli con up vlan10
+```
+
+Resultado: `10.10.20.10 via 10.10.10.1 dev enp0s3.10 src 10.10.10.10`. Todo
+el tráfico hacia las VLAN sale ya desde la VLAN 10 y pasa por las reglas de
+GESTION de pfSense.
+
+**1. Rol `seguridad`** (`roles/seguridad/`):
+
+| Tarea | Detalle |
+|---|---|
+| Paquetes | `unattended-upgrades`, `apt-listchanges`, `needrestart` |
+| Actualizaciones automáticas | `/etc/apt/apt.conf.d/20auto-upgrades` |
+| Zona horaria | `Europe/Madrid` (`community.general.timezone`) |
+| SSH | `/etc/ssh/sshd_config.d/10-dsr.conf`: `PermitRootLogin no`, `MaxAuthTries 3`, `LoginGraceTime 30`, `X11Forwarding no`, `ClientAliveInterval 300`. Handler: `sshd -t` antes de reiniciar |
+| sysctl | `/etc/sysctl.d/90-dsr.conf`: sin redirecciones ICMP ni *source routing*, `log_martians`, `tcp_syncookies` |
+
+`PasswordAuthentication` se deja en `yes` (variable
+`ssh_password_authentication`) porque aún hay que copiar la clave a DSR-DB
+con la contraseña de `nacho`. Se cambiará a `false` cuando todas las
+máquinas usen solo claves.
+
+**2. Rol `firewall`** (`roles/firewall/`): nftables con una tabla propia
+`inet dsr_filtro`, cadena `entrada` con política **drop**:
+
+| Máquina | Permitido (además de conexiones establecidas, `lo` e ICMP) |
+|---|---|
+| Todas | SSH (22) y node_exporter (9100) solo desde `10.10.10.0/24` |
+| DSR-MGMT | SSH desde DSR-WEB y DSR-DB (BorgBackup) y DHCP (68) de la LAN provisional |
+| DSR-WEB | 80 y 443 desde cualquier origen |
+| DSR-DB | 3306 solo desde `10.10.20.10` |
+
+Decisiones:
+
+- **Sin `flush ruleset`:** el fichero borra y vuelve a crear solo la tabla
+  `dsr_filtro`, para no borrar las reglas que crea Docker en DSR-WEB.
+- **Recarga con `nft -f`:** el handler no usa `systemctl restart nftables`,
+  porque al parar el servicio se hace `nft flush ruleset`.
+- **Validación:** la plantilla se comprueba con `nft -c -f` antes de
+  instalarla.
+
+**3. Playbook `playbooks/base.yml`** (roles `seguridad` y `firewall` para el
+grupo `servidores`), ejecutado como `ansible` en DSR-MGMT:
+
+```bash
+ansible-playbook playbooks/base.yml --limit gestion,web
+```
+
+**Comprobación:**
+
+| Prueba | Resultado |
+|---|---|
+| Primera ejecución | `dsr-mgmt` y `dsr-web`: `ok=11 changed=8 failed=0` |
+| Segunda ejecución (idempotencia) | `ok=9 changed=0 failed=0` en las dos |
+| `nft list table inet dsr_filtro` en DSR-WEB | Reglas cargadas, política `drop`, contador de descartes |
+| `docker ps` en DSR-WEB | `node-exporter` sigue `Up`: Docker no se ha visto afectado |
+| Métricas desde DSR-MGMT (`:9100/metrics`) | `METRICAS_OK` (pfSense GESTION 9100 + nftables) |
+| Portal desde Windows (`http://localhost:8080`) | Se ve el portal (NAT de pfSense + nftables puerto 80) |
+| Portal desde DSR-MGMT (puerto 80) | No responde: pfSense solo deja ir de GESTION a las VLAN por 22 y 9100 (correcto) |
+
+**Estado y pendiente:**
+
+- Aplicar `base.yml` a DSR-DB en el Día 20, después de crear allí el
+  usuario `ansible`.
+- Desactivar `PasswordAuthentication` cuando todas las máquinas estén con
+  claves.
+
+**Capturas:**
+- [ ] `dia19_ruta_vlan10.png` — `ip route get 10.10.20.10` antes y después.
+- [ ] `dia19_playbook.png` — PLAY RECAP de la primera ejecución.
+- [ ] `dia19_idempotencia.png` — PLAY RECAP con `changed=0`.
+- [ ] `dia19_nft_web.png` — `nft list table inet dsr_filtro` en DSR-WEB.
