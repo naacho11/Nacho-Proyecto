@@ -1238,3 +1238,81 @@ ansible-playbook playbooks/base.yml --limit gestion,web
 - [ ] `dia19_playbook.png` — PLAY RECAP de la primera ejecución.
 - [ ] `dia19_idempotencia.png` — PLAY RECAP con `changed=0`.
 - [ ] `dia19_nft_web.png` — `nft list table inet dsr_filtro` en DSR-WEB.
+
+---
+
+## Día 20 — Ansible: roles `servicios_web` y `base_datos`
+
+**Fecha:** 18/12/2026 · **Lugar:** clase (ORI3)
+**Objetivo:** convertir en roles de Ansible lo que se hizo a mano en DSR-WEB
+(Días 13, 16 y 17) y en DSR-DB (Día 15), y dejar DSR-DB gestionada por
+Ansible como el resto de servidores.
+**Máquinas encendidas:** DSR-FW y DSR-MGMT todo el día; DSR-WEB al
+principio y DSR-DB después (nunca más de tres a la vez).
+
+**1. Rol `servicios_web`** (`roles/servicios_web/`):
+
+| Bloque | Tareas |
+|---|---|
+| Apache y portal (Día 13) | `apache2`, `/var/www/dsr` con `web/index.html`, VirtualHost desde `plantillas/apache_dsr.conf.j2`, `ServerTokens Prod` y `ServerSignature Off`, módulo `headers`, `a2ensite dsr` y `a2dissite 000-default`. Handler: `apache2ctl configtest` y `reload` |
+| Docker (Día 16) | Clave y repositorio oficial de Docker (`trixie stable`), paquetes `docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-buildx-plugin` y `docker-compose-plugin`, servicio activo |
+| Compose (Día 17) | `/opt/dsr/docker-compose.yml` desde `docker/web/` y `docker compose up -d` (solo cuenta como cambio si crea o reinicia contenedores) |
+
+**2. Rol `base_datos`** (`roles/base_datos/`):
+
+| Bloque | Tareas |
+|---|---|
+| Repositorio | Claves de Oracle 2023 y 2025 en `/usr/share/keyrings/mysql.gpg` y repositorio `mysql-8.4-lts` para trixie |
+| MySQL | `mysql-server` 8.4 sin preguntas (`DEBIAN_FRONTEND=noninteractive`), `zz-dsr.cnf` desde plantilla (`bind-address 10.10.40.10`, `mysqlx = OFF`), servicio activo. Handler: reiniciar MySQL |
+| Contraseña de `dsr_app` | Usa `vault_mysql_app_password` si en `vault.yml` hay un valor real; si no, la lee de `/root/dsr_app.pass` en DSR-DB (o la genera si no existe). Tareas con `no_log` |
+| Base de datos y usuario | `community.mysql`: base `dsr` (utf8mb4), usuario `dsr_app@10.10.20.10` con `SELECT, INSERT, UPDATE, DELETE` en `dsr.*` (`update_password: on_create`) y tabla `contactos` |
+
+Las tareas de MySQL entran por el socket como root (autenticación
+`auth_socket`), así que no hace falta guardar la contraseña de root de MySQL.
+
+**3. Playbook `playbooks/servicios.yml`:** dos plays, `web` →
+`servicios_web` y `datos` → `base_datos`.
+
+**4. DSR-WEB** (antes de apagarla), como `ansible` en DSR-MGMT:
+
+| Ejecución | Resultado |
+|---|---|
+| `ansible-playbook playbooks/servicios.yml --limit web` | `ok=19 changed=4 failed=0`: cabecera del VirtualHost, `docker-compose.yml` con la imagen fijada a `v1.13.1`, contenedor recreado y recarga de Apache |
+| Segunda ejecución | `ok=18 changed=0` (idempotente) |
+| `ansible web -b -m community.general.shutdown` | DSR-WEB apagada desde Ansible |
+
+**5. DSR-DB gestionada por Ansible.** Igual que DSR-WEB en el Día 18:
+
+- En DSR-MGMT, `scripts/dia20_mgmt.sh` guarda la huella SSH de DSR-DB y copia
+  la clave de `ansible` con `scp` (contraseña de `nacho` puesta por el
+  alumno).
+- En DSR-DB, `scripts/dia18_web.sh` (el mismo script) instala `sudo`, crea
+  `ansible` sin contraseña con la clave y le da sudo.
+
+| Ejecución (como `ansible` en DSR-MGMT) | Resultado |
+|---|---|
+| `ansible datos -m ping` | `pong` |
+| `ansible-playbook playbooks/base.yml --limit datos` | Roles `seguridad` y `firewall` aplicados sin fallos |
+| `ansible-playbook playbooks/servicios.yml --limit datos` | `ok=14 changed=4 failed=0`: conector `python3-pymysql`, `zz-dsr.cnf` con cabecera de Ansible y reinicio de MySQL |
+| Segunda ejecución | `ok=13 changed=0` (idempotente) |
+| `ansible datos -b -a 'ss -ltn'` | MySQL solo en `10.10.40.10:3306` y SSH en 22 |
+
+**Incidencia:** `community.mysql.mysql_user` avisaba de que cambiará el
+valor por defecto de `column_case_sensitive`. Se fija a `true` en el rol y
+el aviso desaparece.
+
+**Estado y pendiente:**
+
+- Los tres servidores ya se gestionan con Ansible y se pueden reconstruir
+  con `base.yml` y `servicios.yml`.
+- La contraseña de `dsr_app` sigue en `/root/dsr_app.pass`. Para usar
+  `vault.yml` hay que poner allí la contraseña real y cifrarlo con
+  `ansible-vault encrypt variables/vault.yml`.
+- Comprobar MySQL desde DSR-WEB con el firewall local activo en las dos
+  máquinas (Día 25, pruebas de seguridad).
+
+**Capturas:**
+- [ ] `dia20_servicios_web.png` — PLAY RECAP de `servicios.yml --limit web`.
+- [ ] `dia20_ping_db.png` — `ansible datos -m ping`.
+- [ ] `dia20_base_datos.png` — PLAY RECAP de `servicios.yml --limit datos` con `changed=0`.
+- [ ] `dia20_puertos_db.png` — `ss -ltn` de DSR-DB.
