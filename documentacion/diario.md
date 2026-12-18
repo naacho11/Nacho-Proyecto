@@ -1641,3 +1641,117 @@ en DSR-DB.
 - [ ] `dia24_restauracion.png` — salida de la prueba de restauración (`RESTAURACION_OK`).
 - [ ] `dia24_poda_cron.png` — poda y `crontab -l` de las dos máquinas.
 - [ ] `dia24_idempotencia.png` — segunda ejecución con `changed=0`.
+
+---
+
+## Día 25 — Pruebas de seguridad: aislamiento, puertos y reglas
+
+**Fecha:** 18/12/2026 · **Lugar:** clase (ORI3)
+**Objetivo:** comprobar que las reglas de pfSense (Día 9) y el `nftables` de
+cada servidor (Día 19) dejan pasar solo lo previsto entre las VLAN.
+**Máquinas encendidas:** DSR-FW siempre y, como solo puede haber tres a la
+vez, los servidores por parejas en tres tandas.
+
+**1. Script `scripts/dia25_pruebas.sh`**
+
+Desde la máquina donde se lanza, intenta abrir conexiones TCP (`/dev/tcp`
+con 3 s de espera) y compara el resultado con lo esperado:
+
+| Estado | Significado |
+|---|---|
+| ABIERTO | La conexión se establece |
+| FILTRADO | No hay respuesta: un firewall descarta el paquete |
+| RECHAZADO | Llega, pero no hay servicio |
+
+Una prueba "bloqueado" es correcta si el estado no es ABIERTO. Recibe las
+máquinas encendidas (`mgmt,db`, `mgmt,web`, `web,db`) y omite las pruebas
+contra las apagadas, para no dar por bloqueado algo que solo está apagado.
+Al final muestra los puertos en escucha y el resumen.
+
+**2. Tandas**
+
+| Tanda | Encendidas | Cómo se lanzó | Resultado |
+|---|---|---|---|
+| 1 | MGMT + DB | `ansible gestion,datos -b -m script -a 'scripts/dia25_pruebas.sh mgmt,db'` | MGMT 6 OK, DB 7 OK, 0 fallos |
+| 2 | MGMT + WEB | `ansible gestion,web -b -m script -a 'scripts/dia25_pruebas.sh mgmt,web'` | MGMT 6 OK, WEB 8 OK, 0 fallos |
+| 3 | WEB + DB | En la consola de cada una (MGMT apagada): `wget` del script desde GitHub y `bash d25.sh web,db` | WEB 7 OK, DB 6 OK, 0 fallos |
+
+Las 29 pruebas distintas se ejecutaron al menos una vez: **40 comprobaciones,
+0 fallos**.
+
+**3. Matriz de resultados**
+
+Desde DSR-MGMT (VLAN 10, GESTION):
+
+| Destino | Esperado | Resultado |
+|---|---|---|
+| DSR-WEB 22 (SSH) | abierto | ABIERTO |
+| DSR-WEB 9100 (métricas) | abierto | ABIERTO |
+| DSR-WEB 80 (HTTP) | bloqueado | FILTRADO (gestión solo 22/9100) |
+| DSR-DB 22 (SSH) | abierto | ABIERTO |
+| DSR-DB 9100 (métricas) | abierto | ABIERTO |
+| DSR-DB 3306 (MySQL) | bloqueado | FILTRADO |
+| pfSense 443 (panel) y 53 (DNS) | abierto | ABIERTO |
+| Internet 443 | abierto | ABIERTO |
+
+Desde DSR-WEB (VLAN 20, DMZ):
+
+| Destino | Esperado | Resultado |
+|---|---|---|
+| DSR-DB 3306 (MySQL) | abierto | ABIERTO |
+| DSR-DB 22 y 9100 | bloqueado | FILTRADO |
+| DSR-MGMT 22 (Borg) | abierto | ABIERTO |
+| DSR-MGMT 9100, 9090 (Prometheus) y 3000 (Grafana) | bloqueado | FILTRADO |
+| pfSense 443 por la IP de GESTION y por la de DMZ | bloqueado | FILTRADO |
+| Internet 443 | abierto | ABIERTO |
+| Internet 22 (github.com) | bloqueado | FILTRADO |
+
+Desde DSR-DB (VLAN 40, DATOS):
+
+| Destino | Esperado | Resultado |
+|---|---|---|
+| DSR-MGMT 22 (Borg) | abierto | ABIERTO |
+| DSR-MGMT 9100 y 3000 | bloqueado | FILTRADO |
+| DSR-WEB 80 y 22 | bloqueado | FILTRADO |
+| pfSense 443 por la IP de GESTION y por la de DATOS | bloqueado | FILTRADO |
+| Internet 443 | abierto | ABIERTO |
+| Internet 22 (github.com) | bloqueado | FILTRADO |
+
+Todo lo bloqueado sale FILTRADO (se descarta en silencio), nunca RECHAZADO:
+el bloqueo lo hace el firewall, no la falta de servicio.
+
+**4. Puertos en escucha**
+
+| Máquina | Puertos |
+|---|---|
+| DSR-MGMT | 22 (todas), 9100 en `10.10.10.10`; 3000, 9090 y 631 (CUPS) solo en `127.0.0.1` |
+| DSR-WEB | 22 (todas), 80 (todas), 9100 en `10.10.20.10` |
+| DSR-DB | 22 (todas), 3306 y 9100 en `10.10.40.10` |
+
+MySQL y node_exporter solo escuchan en la IP de su VLAN, y Prometheus y
+Grafana solo en local.
+
+**5. Mejora detectada**
+
+DSR-WEB y DSR-DB pueden conectar al puerto 22 de DSR-MGMT (lo necesitan
+para Borg). Sus claves solo permiten `borg serve` (Día 23), pero si una de
+esas máquinas estuviera comprometida podría intentar adivinar contraseñas
+de otros usuarios de DSR-MGMT, porque `PasswordAuthentication` sigue en
+`yes`. Para el Día 26: desactivar las contraseñas en SSH
+(`ssh_password_authentication: false`) o limitar con `Match Address` en
+DSR-MGMT que desde esas IP solo entre el usuario `borg`.
+
+**Otros:** DSR-WEB ya tiene su rol de copias aplicado
+(`backup.yml --limit gestion,web`: `ok=12 changed=10 failed=0`) y su primera
+copia `dsr-web-2026-12-18_1656` (752 archivos, 1,93 MB → 636 kB).
+
+**Incidencia:** a mitad de la tanda 2 se activó el bloqueo de mayúsculas
+del teclado y el comando se escribió en mayúsculas (`CLEAR: orden no
+encontrada`). Se desactivó y se repitió.
+
+**Capturas:**
+- [ ] `dia25_tanda1.png` — resultados de DSR-MGMT y DSR-DB (tanda 1).
+- [ ] `dia25_tanda2.png` — resultados de DSR-MGMT y DSR-WEB (tanda 2).
+- [ ] `dia25_web.png` — consola de DSR-WEB (tanda 3): MySQL ABIERTO.
+- [ ] `dia25_db.png` — consola de DSR-DB (tanda 3).
+- [ ] `dia25_copia_web.png` — primera copia de DSR-WEB.
