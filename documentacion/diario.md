@@ -1011,3 +1011,62 @@ a la regla "internet 80 443" del Día 9.
 - [ ] `dia16_docker_repo.png` — `apt-get update` leyendo `download.docker.com ... trixie`.
 - [ ] `dia16_docker_version.png` — versiones de Docker y Docker Compose.
 - [ ] `dia16_hello_world.png` — salida de `docker run hello-world` y `ip -br a` con `docker0`.
+
+---
+
+## Día 17 — Servicios con Docker Compose
+
+**Fecha:** 18/12/2026 · **Lugar:** clase (ORI3)
+**Objetivo:** desplegar con Docker Compose el primer servicio en contenedor
+de DSR-WEB.
+**Máquinas encendidas:** DSR-FW y DSR-WEB.
+
+**Decisión:** el servicio elegido es **node_exporter** (métricas del sistema
+para Prometheus). Usa el puerto 9100, que ya está permitido desde la VLAN 10
+(regla "métricas 9100 a las VLAN" del Día 9), y deja preparado el Día 21.
+
+**1. `docker/web/docker-compose.yml`** (en el repositorio; se instala en
+`/opt/dsr/docker-compose.yml`):
+
+| Opción | Valor | Motivo |
+|---|---|---|
+| Imagen | `prom/node-exporter:v1.13.1` | Versión fijada (al desplegar se usó `latest`, que era la 1.13.1) |
+| `network_mode` | `host` | Métricas de red reales de DSR-WEB |
+| `pid` | `host` | Ve los procesos del host |
+| Volumen | `/:/host:ro,rslave` + `--path.rootfs=/host` | Lee el sistema de archivos del host en solo lectura |
+| `--web.listen-address` | `10.10.20.10:9100` | Escucha solo en la IP de la VLAN 20 |
+| `restart` | `unless-stopped` | Arranca solo con Docker |
+
+**2. Script del día** (`scripts/dia17_compose_web.sh`), descargado desde
+GitHub, comprobado con `md5sum` y ejecutado como root:
+
+```bash
+wget -q -O d17.sh https://raw.githubusercontent.com/naacho11/Nacho-Proyecto/dia17-compose/scripts/dia17_compose_web.sh
+md5sum d17.sh && bash d17.sh
+```
+
+Crea `/opt/dsr` (permisos 750), descarga el `docker-compose.yml`, lo valida
+con `docker compose config`, y ejecuta `docker compose pull` y
+`docker compose up -d`.
+
+**Comprobación:**
+
+| Prueba | Resultado |
+|---|---|
+| `docker compose ps` | `node-exporter` con estado `Up` |
+| `node_exporter --version` | `version 1.13.1` |
+| `ss -ltnp` | `10.10.20.10:9100` (proceso `node_exporter`) |
+| `curl http://10.10.20.10:9100/metrics` | Devuelve métricas, p. ej. `node_uname_info{...nodename="dsr-web"...}` y `node_memory_MemTotal_bytes` |
+| `curl -sI http://10.10.20.10/` | `HTTP/1.1 200 OK`: Apache sigue funcionando |
+
+**Estado y pendiente:**
+
+- La consulta de las métricas desde DSR-MGMT (VLAN 10) se probará con
+  Prometheus en el Día 21.
+- Pendiente para más adelante: formulario de contacto que use la tabla
+  `contactos` de DSR-DB.
+
+**Capturas:**
+- [ ] `dia17_compose_yml.png` — `cat /opt/dsr/docker-compose.yml`.
+- [ ] `dia17_compose_ps.png` — `docker compose ps` con node-exporter `Up`.
+- [ ] `dia17_metricas.png` — `curl` a `:9100/metrics` con `node_uname_info`.

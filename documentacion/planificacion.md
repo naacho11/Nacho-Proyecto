@@ -18,7 +18,7 @@
 | 14 | DSR-DB: instalación de Debian 13 | FW + DB | ✅ |
 | 15 | MySQL 8.4 LTS: base de datos, usuario y acceso solo desde DSR-WEB | FW + WEB + DB | ✅ |
 | 16 | Docker Engine en DSR-WEB | FW + WEB | ✅ |
-| 17 | Servicios con Docker Compose | FW + WEB | ⬜ |
+| 17 | Servicios con Docker Compose | FW + WEB | ✅ |
 | 18 | Ansible: instalación, inventario y `ansible all -m ping` | FW + MGMT + WEB | ⬜ |
 | 19 | Ansible: roles `seguridad` y `firewall` | FW + MGMT + WEB | ⬜ |
 | 20 | Ansible: roles `servicios_web` y `base_datos` | FW + MGMT + DB | ⬜ |
