@@ -1,0 +1,4 @@
+---
+- name: Comprobar y reiniciar SSH
+  ansible.builtin.shell: sshd -t && systemctl restart ssh
+  changed_when: true

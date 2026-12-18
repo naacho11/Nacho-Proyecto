@@ -1,0 +1,13 @@
+---
+# Día 19 - Roles comunes de seguridad y firewall local
+# Uso (como ansible en DSR-MGMT, desde la raíz del repositorio):
+#   ansible-playbook playbooks/base.yml --limit gestion,web
+
+- name: Seguridad y firewall local de los servidores
+  hosts: servidores
+  become: true
+  vars_files:
+    - ../variables/general.yml
+  roles:
+    - seguridad
+    - firewall

@@ -1,0 +1,10 @@
+# Gestionado por Ansible (rol seguridad) - DataSafe Recovery
+PermitRootLogin no
+PasswordAuthentication {{ 'yes' if ssh_password_authentication else 'no' }}
+PermitEmptyPasswords no
+KbdInteractiveAuthentication no
+X11Forwarding no
+MaxAuthTries 3
+LoginGraceTime 30
+ClientAliveInterval 300
+ClientAliveCountMax 2

@@ -1,0 +1,5 @@
+---
+# Rol firewall - firewall local con nftables (segunda capa, además de pfSense)
+red_gestion: "10.10.10.0/24"
+ip_web: "10.10.20.10"
+ip_db: "10.10.40.10"

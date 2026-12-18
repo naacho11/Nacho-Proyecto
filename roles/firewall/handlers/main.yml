@@ -1,0 +1,6 @@
+---
+# Se carga con "nft -f" y no con "systemctl restart nftables": el stop del
+# servicio hace "nft flush ruleset" y borraría las reglas de Docker.
+- name: Cargar reglas nftables
+  ansible.builtin.command: nft -f /etc/nftables.conf
+  changed_when: true

@@ -1,0 +1,50 @@
+---
+# Rol seguridad: SSH, actualizaciones automáticas, zona horaria y sysctl
+
+- name: Paquetes de seguridad
+  ansible.builtin.apt:
+    name: "{{ paquetes_seguridad }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Actualizaciones de seguridad automáticas
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      // Gestionado por Ansible (rol seguridad)
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+
+- name: Zona horaria
+  community.general.timezone:
+    name: "{{ zona_horaria }}"
+
+- name: Configuración endurecida de SSH
+  ansible.builtin.template:
+    src: sshd_dsr.conf.j2
+    dest: /etc/ssh/sshd_config.d/10-dsr.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Comprobar y reiniciar SSH
+
+- name: Parámetros de red del núcleo (sysctl)
+  ansible.posix.sysctl:
+    name: "{{ item.nombre }}"
+    value: "{{ item.valor }}"
+    sysctl_file: /etc/sysctl.d/90-dsr.conf
+    reload: true
+  loop:
+    - { nombre: net.ipv4.conf.all.accept_redirects, valor: "0" }
+    - { nombre: net.ipv4.conf.default.accept_redirects, valor: "0" }
+    - { nombre: net.ipv4.conf.all.send_redirects, valor: "0" }
+    - { nombre: net.ipv4.conf.all.accept_source_route, valor: "0" }
+    - { nombre: net.ipv4.conf.all.log_martians, valor: "1" }
+    - { nombre: net.ipv4.icmp_echo_ignore_broadcasts, valor: "1" }
+    - { nombre: net.ipv4.tcp_syncookies, valor: "1" }
+  loop_control:
+    label: "{{ item.nombre }} = {{ item.valor }}"

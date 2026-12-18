@@ -1,0 +1,23 @@
+---
+# Rol firewall: tabla propia "inet dsr_filtro" en nftables.
+# No se usa "flush ruleset" para no borrar las reglas que crea Docker en DSR-WEB.
+
+- name: Paquete nftables
+  ansible.builtin.apt:
+    name: nftables
+    state: present
+
+- name: Reglas del firewall local
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    owner: root
+    group: root
+    mode: "0755"
+    validate: nft -c -f %s
+  notify: Cargar reglas nftables
+
+- name: nftables activado al arrancar
+  ansible.builtin.systemd:
+    name: nftables
+    enabled: true

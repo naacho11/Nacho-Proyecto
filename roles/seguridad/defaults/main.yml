@@ -1,0 +1,12 @@
+---
+# Rol seguridad - valores por defecto
+zona_horaria: "Europe/Madrid"
+
+# Se deja la contraseña activa en SSH mientras haya que copiar claves a
+# máquinas nuevas (DSR-DB). Pasar a false cuando todas usen solo claves.
+ssh_password_authentication: true
+
+paquetes_seguridad:
+  - unattended-upgrades
+  - apt-listchanges
+  - needrestart
