@@ -1,0 +1,30 @@
+#!/bin/bash
+# Gestionado por Ansible (rol backup) - DSR-MGMT
+# Poda de copias antiguas. Se ejecuta como usuario {{ borg_usuario }} y en local,
+# porque los clientes solo pueden añadir (borg serve --append-only).
+# Retención: {{ borg_retencion }}
+set -uo pipefail
+
+if [ "$(id -un)" != "{{ borg_usuario }}" ]; then
+  echo "Ejecutar como {{ borg_usuario }}: sudo -u {{ borg_usuario }} $0" >&2
+  exit 1
+fi
+
+estado=0
+for repo in {{ borg_repos_dir }}/*/; do
+  repo="${repo%/}"
+  servidor="$(basename "$repo")"
+  frase="{{ borg_frases_dir }}/$servidor"
+  [ -f "$repo/config" ] || continue
+  if [ ! -f "$frase" ]; then
+    echo "$(date '+%F %T') $servidor: sin frase de paso, se omite"
+    continue
+  fi
+  export BORG_REPO="$repo"
+  export BORG_PASSCOMMAND="cat $frase"
+  echo "== $(date '+%F %T') poda de $servidor"
+  borg prune --list --glob-archives "$servidor-*" {{ borg_retencion }} || estado=$?
+  borg compact || estado=$?
+done
+echo "== $(date '+%F %T') poda terminada (estado=$estado)"
+exit "$estado"

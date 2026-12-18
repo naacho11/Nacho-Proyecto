@@ -1,9 +1,12 @@
 ---
 # Rol backup (Día 23) - BorgBackup
 
-- name: BorgBackup instalado
+- name: BorgBackup, cron y logrotate instalados
   ansible.builtin.apt:
-    name: borgbackup
+    name:
+      - borgbackup
+      - cron
+      - logrotate
     state: present
     update_cache: true
     cache_valid_time: 3600
@@ -122,3 +125,81 @@
   register: borg_init
   changed_when: "'CREADO' in borg_init.stdout"
   when: "'gestion' not in group_names"
+
+# ---------- Día 24: cron, registro y poda ----------
+- name: Copia programada cada hora (cron de root)
+  ansible.builtin.cron:
+    name: "dsr-backup"
+    minute: "{{ backup_cron_minuto }}"
+    hour: "{{ backup_cron_hora }}"
+    user: root
+    job: "/usr/local/sbin/dsr-backup.sh >> {{ backup_log }} 2>&1"
+  when: "'gestion' not in group_names"
+
+- name: Rotación del registro de copias
+  ansible.builtin.copy:
+    dest: /etc/logrotate.d/dsr-backup
+    mode: "0644"
+    content: |
+      # Gestionado por Ansible (rol backup)
+      {{ backup_log }} {{ borg_prune_log }} {
+          weekly
+          rotate 4
+          compress
+          missingok
+          notifempty
+      }
+
+- name: Carpeta de frases de paso para la poda (DSR-MGMT)
+  ansible.builtin.file:
+    path: "{{ borg_frases_dir }}"
+    state: directory
+    owner: "{{ borg_usuario }}"
+    group: "{{ borg_usuario }}"
+    mode: "0700"
+  when: "'gestion' in group_names"
+
+- name: Frase de paso de cada cliente para la poda (DSR-MGMT)
+  ansible.builtin.copy:
+    dest: "{{ borg_frases_dir }}/{{ item }}"
+    content: >-
+      {{ vault_borg_passphrase
+         if (vault_borg_passphrase is defined and vault_borg_passphrase != 'CAMBIAR')
+         else lookup('ansible.builtin.password',
+                     borg_secretos_dir ~ '/borg-' ~ item,
+                     length=40, chars=['ascii_letters', 'digits']) }}
+    owner: "{{ borg_usuario }}"
+    group: "{{ borg_usuario }}"
+    mode: "0600"
+  loop: "{{ borg_clientes }}"
+  no_log: true
+  when: "'gestion' in group_names"
+
+- name: Script de poda (/usr/local/sbin/dsr-borg-prune.sh)
+  ansible.builtin.template:
+    src: dsr-borg-prune.sh.j2
+    dest: /usr/local/sbin/dsr-borg-prune.sh
+    owner: root
+    group: "{{ borg_usuario }}"
+    mode: "0750"
+  when: "'gestion' in group_names"
+
+- name: Registro de la poda
+  ansible.builtin.file:
+    path: "{{ borg_prune_log }}"
+    state: touch
+    owner: "{{ borg_usuario }}"
+    group: "{{ borg_usuario }}"
+    mode: "0640"
+    modification_time: preserve
+    access_time: preserve
+  when: "'gestion' in group_names"
+
+- name: Poda programada cada hora (cron del usuario borg)
+  ansible.builtin.cron:
+    name: "dsr-borg-prune"
+    minute: "{{ borg_prune_cron_minuto }}"
+    hour: "{{ borg_prune_cron_hora }}"
+    user: "{{ borg_usuario }}"
+    job: "/usr/local/sbin/dsr-borg-prune.sh >> {{ borg_prune_log }} 2>&1"
+  when: "'gestion' in group_names"

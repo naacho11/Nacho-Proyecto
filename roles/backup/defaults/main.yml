@@ -26,3 +26,17 @@ backup_rutas_por_grupo:
     - /etc
     - /var/www/dsr
     - /opt/dsr
+
+# --- Día 24: programación, registro y poda ---
+backup_log: /var/log/dsr-backup.log
+# Las VMs solo se encienden en clase: copia cada hora (minuto 15).
+# Con la deduplicación de Borg, una copia sin cambios ocupa muy poco.
+backup_cron_minuto: "15"
+backup_cron_hora: "*"
+# Poda en DSR-MGMT (minuto 45, cuando ya han terminado las copias)
+borg_prune_cron_minuto: "45"
+borg_prune_cron_hora: "*"
+borg_prune_log: /var/log/dsr-borg-prune.log
+borg_frases_dir: "{{ borg_home }}/.frases"
+borg_retencion: "--keep-hourly 24 --keep-daily 7 --keep-weekly 4 --keep-monthly 6"
+borg_clientes: "{{ (groups['web'] | default([])) + (groups['datos'] | default([])) }}"

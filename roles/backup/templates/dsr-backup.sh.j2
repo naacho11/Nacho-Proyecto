@@ -1,6 +1,8 @@
 #!/bin/bash
 # Gestionado por Ansible (rol backup) - {{ inventory_hostname }}
 # Copia de seguridad con BorgBackup hacia DSR-MGMT.
+# Códigos de borg: 0 = correcto, 1 = aviso (p. ej. un archivo cambió durante
+# la copia; la copia es válida), 2 o más = error.
 set -euo pipefail
 
 . /etc/dsr-backup.env
@@ -15,12 +17,17 @@ mysqldump --single-transaction --routines --events --databases {{ mysql_database
 echo "Volcado de MySQL: $(du -h "$STAGING/mysql-{{ mysql_database | default('dsr') }}.sql" | cut -f1)"
 {% endif %}
 
+rc=0
 borg create --stats --compression {{ borg_compresion }} \
   "::{hostname}-{now:%Y-%m-%d_%H%M}" \
 {% set grupo = 'datos' if 'datos' in group_names else 'web' %}
 {% for ruta in backup_rutas_por_grupo[grupo] %}
   {{ ruta }} \
 {% endfor %}
-  "$STAGING"
+  "$STAGING" || rc=$?
 
-echo "== $(date '+%F %T') copia terminada"
+if [ "$rc" -ge 2 ]; then
+  echo "== $(date '+%F %T') ERROR en la copia (borg rc=$rc)"
+  exit "$rc"
+fi
+echo "== $(date '+%F %T') copia terminada (borg rc=$rc)"
