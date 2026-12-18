@@ -348,7 +348,7 @@
             "type": "prometheus",
             "uid": "prometheus-dsr"
           },
-          "expr": "rate(node_network_receive_bytes_total{device=~\"enp0s3.*\",servidor=~\"$servidor\"}[2m])",
+          "expr": "rate(node_network_receive_bytes_total{device=~\"enp0s3[.].+\",servidor=~\"$servidor\"}[2m])",
           "legendFormat": "{{servidor}} {{device}}"
         }
       ],

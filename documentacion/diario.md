@@ -1383,3 +1383,74 @@ reglas de pfSense del Día 9 (GESTION → VLANs, puerto 9100) y por el
 - [ ] `dia21_playbook.png` — PLAY RECAP de `monitorizacion.yml`.
 - [ ] `dia21_up.png` — resultado de la consulta `up` con los cuatro destinos.
 - [ ] `dia21_idempotencia.png` — segunda ejecución con `changed=0`.
+
+---
+
+## Día 22 — Grafana: panel de monitorización
+
+**Fecha:** 18/12/2026 · **Lugar:** clase (ORI3)
+**Objetivo:** ver las métricas de Prometheus en un panel de Grafana en
+DSR-MGMT, instalado y configurado entero con Ansible.
+**Máquinas encendidas:** DSR-FW, DSR-MGMT y DSR-WEB (DSR-DB apagada desde el
+Día 21).
+
+**1. Rol `grafana`** (`roles/grafana/`, solo en el grupo `gestion`):
+
+| Bloque | Tareas |
+|---|---|
+| Repositorio | Clave `https://apt.grafana.com/gpg.key` en `/etc/apt/keyrings/grafana.asc` y repositorio `apt.grafana.com stable main` |
+| Paquete | `grafana` (se instaló la versión 13.4.0) |
+| `grafana.ini` | `community.general.ini_file`: escucha en `127.0.0.1:3000`, sin registro de usuarios, sin acceso anónimo y sin envío de estadísticas ni búsqueda de actualizaciones |
+| Origen de datos | `provisioning/datasources/dsr.yml`: Prometheus en `http://127.0.0.1:9090` con `uid: prometheus-dsr`, por defecto y no editable |
+| Paneles | `provisioning/dashboards/dsr.yml` lee `/var/lib/grafana/dashboards/dsr` y los pone en la carpeta **DSR** |
+| Panel | `files/dsr-servidores.json` → panel **DSR - Servidores** |
+| Handler | Reiniciar `grafana-server` |
+
+Con el *provisioning* no hay que configurar nada a mano en la web: al
+reconstruir DSR-MGMT, Grafana sale ya conectado a Prometheus y con el panel.
+
+**2. Panel "DSR - Servidores"** (variable `Servidor` para filtrar, refresco
+cada 30 s):
+
+| Panel | Consulta (resumen) |
+|---|---|
+| Estado de los servidores | `up{job="node"}` → ACTIVO (verde) / CAÍDO (rojo) |
+| Tiempo encendido | `time() - node_boot_time_seconds` |
+| Uso de CPU (%) | `100 - avg(rate(node_cpu_seconds_total{mode="idle"}[2m])) * 100` |
+| Uso de RAM (%) | `(1 - MemAvailable / MemTotal) * 100` |
+| Disco / usado (%) | Sistema de archivos `/` (indicador verde, naranja desde 70 %, rojo desde 90 %) |
+| Red: tráfico recibido | `rate(node_network_receive_bytes_total)` de las interfaces de VLAN (`enp0s3.10`, `.20`, `.40`) |
+
+**3. Playbook `playbooks/grafana.yml`** (`gestion` → `grafana`). También se
+añade a `site.yml`.
+
+| Ejecución (como `ansible` en DSR-MGMT) | Resultado |
+|---|---|
+| `ansible-playbook playbooks/grafana.yml` | `ok=12 changed=10 failed=0` |
+| Segunda ejecución | `ok=11 changed=0` (idempotente) |
+
+**Comprobación:**
+
+- `wget -qO- http://127.0.0.1:3000/api/health` → `"database": "ok"`,
+  `"version": "13.4.0"`.
+- `ss -ltnp` → Grafana solo en `127.0.0.1:3000`.
+- Firefox en DSR-MGMT: el alumno entra con `admin` y cambia la contraseña por
+  defecto en el primer inicio de sesión.
+- El panel muestra dsr-mgmt y dsr-web **ACTIVO** y dsr-db **CAÍDO** (estaba
+  apagada), y las gráficas de CPU, RAM, disco y red con datos.
+
+**Incidencia:** la primera vez Grafana tarda alrededor de un minuto en
+escuchar en el puerto 3000 porque crea su base de datos interna
+(migraciones). No es un error: basta con esperar.
+
+**Estado y pendiente:**
+
+- Grafana no se publica fuera de DSR-MGMT. Si hiciera falta verlo desde otro
+  equipo, se haría con un túnel SSH, no abriendo el puerto.
+- Pendiente opcional: alerta en Grafana cuando `up` valga 0 durante 2 minutos.
+
+**Capturas:**
+- [ ] `dia22_playbook.png` — PLAY RECAP de `grafana.yml` con `changed=0`.
+- [ ] `dia22_health.png` — `api/health` y `ss -ltnp` del puerto 3000.
+- [ ] `dia22_panel.png` — panel DSR - Servidores (estado, CPU y RAM).
+- [ ] `dia22_panel_disco_red.png` — parte inferior (disco y red).

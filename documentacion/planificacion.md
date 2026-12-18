@@ -23,7 +23,7 @@
 | 19 | Ansible: roles `seguridad` y `firewall` | FW + MGMT + WEB | ✅ |
 | 20 | Ansible: roles `servicios_web` y `base_datos` | FW + MGMT + DB | ✅ |
 | 21 | Prometheus y node_exporter | FW + MGMT + WEB | ✅ |
-| 22 | Grafana: panel de monitorización | FW + MGMT + WEB | ⬜ |
+| 22 | Grafana: panel de monitorización | FW + MGMT + WEB | ✅ |
 | 23 | BorgBackup: repositorio y primera copia | FW + MGMT + DB | ⬜ |
 | 24 | Scripts Bash, cron y prueba de restauración | FW + MGMT + DB | ⬜ |
 | 25 | Pruebas de seguridad: aislamiento, puertos y reglas | FW + WEB + DB | ⬜ |
