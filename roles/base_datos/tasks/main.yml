@@ -98,6 +98,7 @@
     host: "{{ mysql_app_host }}"
     password: "{{ dsr_app_password }}"
     update_password: on_create
+    column_case_sensitive: true
     priv: "{{ mysql_database }}.*:{{ mysql_app_privilegios }}"
     state: present
     login_unix_socket: /var/run/mysqld/mysqld.sock
