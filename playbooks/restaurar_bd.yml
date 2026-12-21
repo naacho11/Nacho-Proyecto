@@ -1,0 +1,134 @@
+---
+# Restaurar la base de datos dsr de DSR-DB desde una copia de Borg.
+# Es la acción que lanza el botón "Restaurar base de datos" de la app DSR Copias.
+#
+# Uso (como ansible en DSR-MGMT, desde la raíz del repositorio):
+#   ansible-playbook playbooks/restaurar_bd.yml -e copia=dsr-db-2026-12-18_1641
+#
+# Pasos (los mismos que enseña la app):
+#   1. Comprobar DSR-DB: MySQL activo y la copia existe en el repositorio
+#   2. Guardar la base actual (volcado previo para poder deshacer)
+#   3. Sacar de la copia solo el volcado mysql-dsr.sql (borg extract)
+#   4. Cargarlo en MySQL
+#   5. Comprobar el resultado
+#   6. Limpiar y dejar el resultado: RESTAURACION_OK o RESTAURACION_ERROR
+# Si falla después de empezar a cargar el volcado, se vuelve a cargar el
+# volcado previo para dejar la base como estaba.
+
+- name: Restaurar la base de datos dsr desde Borg
+  hosts: datos
+  become: true
+  gather_facts: false
+  vars:
+    base: dsr
+    tabla_control: contactos
+    dir_tmp: /var/tmp/dsr-restaurar
+    dir_volcados: /var/backups/dsr
+    marca: "{{ lookup('ansible.builtin.pipe', 'date +%Y%m%d-%H%M%S') }}"
+    volcado_previo: "{{ dir_volcados }}/antes-restaurar-{{ marca }}.sql"
+    volcado_copia: "{{ dir_tmp }}/var/backups/dsr/mysql-{{ base }}.sql"
+
+  tasks:
+    - name: "0 · La copia es obligatoria y con nombre válido"
+      ansible.builtin.assert:
+        that:
+          - copia is defined
+          - copia is match('^[a-z0-9-]+-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}$')
+        fail_msg: "Indica la copia: -e copia=dsr-db-AAAA-MM-DD_HHMM"
+        quiet: true
+
+    - name: Restauración
+      block:
+        - name: "1 · Comprobar que MySQL está activo"
+          ansible.builtin.command: systemctl is-active mysql
+          changed_when: false
+
+        - name: "1 · Comprobar que la copia existe en el repositorio"
+          ansible.builtin.shell: |
+            . /etc/dsr-backup.env
+            borg list --short
+          args:
+            executable: /bin/bash
+          register: lista_copias
+          changed_when: false
+
+        - name: "1 · La copia elegida está en la lista"
+          ansible.builtin.assert:
+            that: copia in lista_copias.stdout_lines
+            fail_msg: "La copia {{ copia }} no existe. Hay: {{ lista_copias.stdout_lines | join(', ') }}"
+            success_msg: "Copia encontrada: {{ copia }}"
+
+        - name: "1 · Filas antes de restaurar"
+          ansible.builtin.command: mysql -N {{ base }} -e "SELECT COUNT(*) FROM {{ tabla_control }}"
+          register: filas_antes
+          changed_when: false
+
+        - name: "2 · Guardar la base actual (para poder deshacer)"
+          ansible.builtin.shell: |
+            set -o pipefail
+            umask 077
+            mysqldump --single-transaction --routines --events --databases {{ base }} > {{ volcado_previo }}
+          args:
+            executable: /bin/bash
+
+        - name: "3 · Preparar carpeta temporal"
+          ansible.builtin.file:
+            path: "{{ dir_tmp }}"
+            state: "{{ item }}"
+            mode: "0700"
+          loop: [absent, directory]
+
+        - name: "3 · Sacar el volcado de la copia (borg extract)"
+          ansible.builtin.shell: |
+            . /etc/dsr-backup.env
+            borg extract "::{{ copia }}" var/backups/dsr/mysql-{{ base }}.sql
+          args:
+            chdir: "{{ dir_tmp }}"
+            executable: /bin/bash
+
+        - name: "3 · Tamaño del volcado extraído"
+          ansible.builtin.stat:
+            path: "{{ volcado_copia }}"
+          register: extraido
+          failed_when: not extraido.stat.exists or extraido.stat.size == 0
+
+        - name: "4 · Cargar el volcado en MySQL"
+          ansible.builtin.shell: mysql < {{ volcado_copia }}
+          args:
+            executable: /bin/bash
+          register: carga
+
+        - name: "5 · Comprobar el resultado (filas después)"
+          ansible.builtin.command: mysql -N {{ base }} -e "SELECT COUNT(*) FROM {{ tabla_control }}"
+          register: filas_despues
+          changed_when: false
+
+        - name: "6 · Resultado"
+          ansible.builtin.debug:
+            msg:
+              - "RESTAURACION_OK"
+              - "Base {{ base }} restaurada desde {{ copia }}"
+              - "Volcado extraído: {{ extraido.stat.size }} bytes"
+              - "Filas en {{ tabla_control }}: antes {{ filas_antes.stdout }}, después {{ filas_despues.stdout }}"
+              - "Para deshacer: mysql < {{ volcado_previo }}"
+
+      rescue:
+        - name: "Error · Volver a cargar la base que había antes"
+          ansible.builtin.shell: mysql < {{ volcado_previo }}
+          args:
+            executable: /bin/bash
+          when: carga is defined
+          ignore_errors: true
+
+        - name: "Error · Resultado"
+          ansible.builtin.fail:
+            msg:
+              - "RESTAURACION_ERROR"
+              - "Falló: {{ ansible_failed_task.name }}"
+              - "{{ ansible_failed_result.msg | default(ansible_failed_result.stderr | default('')) }}"
+
+      always:
+        - name: "6 · Limpiar la carpeta temporal"
+          ansible.builtin.file:
+            path: "{{ dir_tmp }}"
+            state: absent
