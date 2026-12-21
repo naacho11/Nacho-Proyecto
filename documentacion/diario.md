@@ -1866,3 +1866,55 @@ se puede volver a aplicar sin cambios.
 
 **Pendiente:** comprobar en `/var/log/dsr-backup.log` de DSR-DB que la copia
 del cron de las 19:15 termina con `borg rc=0` (con DSR-MGMT encendida).
+
+---
+
+## Día 27 — Documentación final, Git y entrega
+
+**Fecha:** 21/12/2026
+**Objetivo:** dejar el repositorio listo para entregar: documentación al día
+con el estado real, sin secretos y con la versión final marcada en Git.
+**Máquinas encendidas:** ninguna.
+
+**1. Revisión del repositorio**
+
+| Comprobación | Resultado |
+|---|---|
+| Contraseñas en los ficheros | Ninguna: `vault.yml` solo tiene marcadores `CAMBIAR` |
+| Contraseñas en el historial de Git | Ninguna |
+| Secretos generados | Fuera de Git: `/root/dsr_app.pass` (DSR-DB), `/root/.borg-passphrase` (servidores), `/home/ansible/.dsr-secretos/` (DSR-MGMT) |
+
+**2. Documentación actualizada**
+
+| Fichero | Cambio |
+|---|---|
+| `README.md` | Reescrito con el estado final: funciones, estructura real (roles `grafana`, `docker/`, `web/`, `scripts/`), despliegue por parejas, seguridad, secretos y mejoras futuras. Se corrige que `vault.yml` estuviera "cifrado": solo tiene marcadores |
+| `documentacion/arquitectura.md` | De "previsto" a "final": publicación del portal, reglas reales de pfSense, nftables, SSH, copias (retención, cron, append-only), monitorización y tabla de pruebas realizadas |
+| `documentacion/guia-operacion.md` | **Nuevo:** encendido del laboratorio, despliegue, comprobaciones, copias y restauración, problemas conocidos y alta de un servidor nuevo |
+| `scripts/README.md` | **Nuevo:** para qué sirve cada script y cuáles se siguen usando |
+| `playbooks/site.yml` | Comentario de uso actualizado |
+| `documentacion/planificacion.md` | Día 27 ✅: las 27 jornadas completadas |
+
+**3. Git**
+
+- Cada jornada tiene su rama `diaN-...`, fusionada en `main` al terminarla.
+- La versión de entrega se marca con la etiqueta `v1.0`.
+
+**Resumen del proyecto**
+
+| Bloque | Días | Resultado |
+|---|---|---|
+| Diseño y VirtualBox | 1-3 | 4 VM, trunk 802.1Q `dsr-trunk` |
+| pfSense | 4-9 | 4 VLAN, DHCP Kea, alias y reglas con denegación por defecto |
+| Servidores | 10-17 | Debian 13, Apache con el portal, MySQL 8.4, Docker y Compose |
+| Ansible | 18-20 | Roles `seguridad`, `firewall`, `servicios_web` y `base_datos` idempotentes |
+| Monitorización | 21-22 | Prometheus y Grafana con panel provisionado |
+| Copias | 23-24 | Borg cifrado, solo añadir, cada hora, poda y restauración probada |
+| Pruebas | 25-26 | 40 comprobaciones entre VLAN sin fallos; 2 errores corregidos (SSH y node_exporter) |
+| Entrega | 27 | Documentación final y versión `v1.0` |
+
+**Pendiente para una siguiente fase:** HTTPS en el portal, formulario de
+contacto, cifrar `vault.yml` con secretos reales, copia 3-2-1 fuera de
+DSR-MGMT, alertas, quitar la IP provisional de la LAN de DSR-MGMT y
+comprobar en `/var/log/dsr-backup.log` una copia por cron con
+`borg rc=0`.

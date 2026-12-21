@@ -1,7 +1,9 @@
 ---
 # Playbook principal - DataSafe Recovery (DSR)
-# Uso (desde la raíz del repositorio): ansible-playbook playbooks/site.yml --ask-vault-pass
-# Los roles se irán completando durante el proyecto.
+# Aplica todo el proyecto. Uso (como ansible en DSR-MGMT, desde la raíz del repositorio):
+#   ansible-playbook playbooks/site.yml --limit gestion,web
+#   ansible-playbook playbooks/site.yml --limit gestion,datos
+# Si variables/vault.yml se cifra con ansible-vault, añadir --ask-vault-pass.
 
 - name: Configuración común de todos los servidores
   hosts: servidores
